@@ -5,7 +5,6 @@ import android.Manifest.permission.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.hardware.Camera
-import android.net.Uri
 import android.os.*
 import android.provider.MediaStore.Downloads
 import android.view.*
@@ -42,8 +41,13 @@ class MainActivity : ComponentActivity() {
                 .putExtra("pin", pin).putExtra("manual", manual))
         } catch (e: RuntimeException) {
             Diagnostics.failure("Start receiver", e)
-            status.value = Status("Couldn’t start receiver. Retry.")
+            showError("Couldn’t start receiver. Retry.")
         }
+    }
+
+    private fun showError(message: String) {
+        if (status.value.active) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        else status.value = Status(message)
     }
 
     private var scanning by mutableStateOf(false)
@@ -54,7 +58,7 @@ class MainActivity : ComponentActivity() {
             val allowed = checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
             Diagnostics.add("${it.substringAfterLast('.')} ${if (allowed) "granted" else "denied"}")
         }
-        if (!scanning) status.value = Status("Allow camera and local network access in Settings, then retry.")
+        if (!scanning) showError("Allow camera and local network access in Settings, then retry.")
     }
     override fun onStop() {
         scanning = false
@@ -71,11 +75,19 @@ class MainActivity : ComponentActivity() {
             var page by rememberSaveable { mutableStateOf(Page.Transfer) }
             val enabled by Diagnostics.enabled.collectAsState()
             val state by status.collectAsState()
-            val macName by activeMac.collectAsState()
-            var macs by remember(state.active) { mutableStateOf(pairings.all()) }
+            val selected by activeMac.collectAsState()
+            var macs by remember(state.active, selected) { mutableStateOf(pairings.all()) }
             var files by remember { mutableStateOf(emptyList<Download>()) }
             LaunchedEffect(state.stats.files, state.active, page) {
                 files = withContext(Dispatchers.IO) { history() }
+            }
+            val scan = {
+                Diagnostics.begin()
+                permissions.launch(required + POST_NOTIFICATIONS)
+            }
+            val disconnect = {
+                startService(Intent(this@MainActivity, Receiver::class.java).setAction(STOP))
+                Unit
             }
             BackHandler(enabled = scanning || page != Page.Transfer) {
                 if (scanning) scanning = false else page = Page.Transfer
@@ -108,27 +120,41 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (scanning) {
                             Text("Center the code from Xfer on your Mac")
-                            AndroidView(factory = { preview() }, modifier = Modifier.widthIn(max = 420.dp)
+                            AndroidView(factory = { preview { page = Page.Transfer } }, modifier = Modifier.widthIn(max = 420.dp)
                                 .fillMaxWidth().aspectRatio(0.75f))
                         } else when (page) {
                             Page.Settings -> SettingsPage(enabled) { Diagnostics.setEnabled(this@MainActivity, it) }
-                            Page.Transfer -> {
-                                TransferSummary(state, macName)
+                            Page.Macs -> {
+                                Text(if (state.incoming != null) "Finish the transfer before switching Macs."
+                                    else "Save multiple Macs and receive from one at a time.")
+                                Button(onClick = scan, enabled = state.incoming == null) { Text("+  Add Mac") }
                                 if (state.active) {
-                                    OutlinedButton(onClick = {
-                                        startService(Intent(this@MainActivity, Receiver::class.java).setAction(STOP))
-                                    }) { Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect") }
+                                    Text(state.text)
+                                    OutlinedButton(onClick = disconnect) {
+                                        Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect")
+                                    }
+                                }
+                                macs.forEach { mac ->
+                                    val pin = mac.endpoint.pin
+                                    SavedMac(mac, pin == selected?.endpoint?.pin, state, connect = {
+                                        connect(pin, true)
+                                        page = Page.Transfer
+                                    }, forget = {
+                                        pairings.forget(pin)
+                                        macs = pairings.all()
+                                    })
+                                }
+                            }
+                            Page.Transfer -> {
+                                TransferSummary(state, selected?.name)
+                                if (state.active) {
+                                    OutlinedButton(onClick = disconnect) {
+                                        Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect")
+                                    }
+                                } else if (macs.isEmpty()) {
+                                    Button(onClick = scan) { Text("Scan Mac code") }
                                 } else {
-                                    Button(onClick = { Diagnostics.begin(); permissions.launch(required + POST_NOTIFICATIONS) }) {
-                                        Text(if (macs.isEmpty()) "Scan Mac code" else "Pair or reconnect by QR")
-                                    }
-                                    macs.forEach { mac ->
-                                        val pin = mac.endpoint.pin
-                                        SavedMac(mac, { connect(pin, true) }) {
-                                            pairings.forget(pin)
-                                            macs = pairings.all()
-                                        }
-                                    }
+                                    Button(onClick = { page = Page.Macs }) { Text("Choose or add a Mac") }
                                 }
                                 FileSection(state.incoming, files.take(5), { page = Page.Files }, ::openFile)
                                 val trace by Diagnostics.lines.collectAsState()
@@ -151,22 +177,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openFile(uri: Uri) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }.onFailure { Toast.makeText(this, "No app could open this file", Toast.LENGTH_SHORT).show() }
+    private fun openFile(file: Download) {
+        val view = file.viewIntent()
+        try {
+            startActivity(view)
+        } catch (e: ActivityNotFoundException) {
+            Diagnostics.failure("No file viewer", e)
+            Toast.makeText(this, "No viewer for this file. Choose an app to share it with.", Toast.LENGTH_LONG).show()
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = file.mime
+                putExtra(Intent.EXTRA_STREAM, file.uri)
+                clipData = view.clipData
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try {
+                startActivity(Intent.createChooser(share, "Share file"))
+            } catch (failure: RuntimeException) {
+                fileError(failure)
+            }
+        } catch (e: RuntimeException) {
+            fileError(e)
+        }
+    }
+
+    private fun fileError(error: RuntimeException) {
+        Diagnostics.failure("Open download", error)
+        Toast.makeText(this, "Couldn’t open file. Check Downloads/Xfer in Files.", Toast.LENGTH_LONG).show()
     }
 
     private fun history() = buildList {
         val collection = Downloads.EXTERNAL_CONTENT_URI
-        contentResolver.query(collection, arrayOf(Downloads.DISPLAY_NAME, Downloads._ID, Downloads.SIZE, Downloads.MIME_TYPE),
+        contentResolver.query(collection, arrayOf(Downloads.DISPLAY_NAME, Downloads._ID, Downloads.SIZE, Downloads.MIME_TYPE, Downloads.VOLUME_NAME),
             "relative_path=? AND is_pending=0", arrayOf(folder), "date_added DESC, _id DESC")?.use {
-            while (size < 50 && it.moveToNext()) add(Download(it.getString(0),
-                ContentUris.withAppendedId(collection, it.getLong(1)), it.getLong(2), it.getString(3).orEmpty()))
+            while (size < 50 && it.moveToNext()) {
+                val name = it.getString(0)
+                val uri = Downloads.getContentUri(it.getString(4), it.getLong(1))
+                val mime = it.getString(3)?.takeUnless { type -> type.isBlank() || type == "application/octet-stream" }
+                    ?: mimeFromName(name) ?: "application/octet-stream"
+                add(Download(name, uri, it.getLong(2), mime))
+            }
         }
     }
 
-    private fun preview() = SurfaceView(this).apply {
+    private fun preview(onPaired: () -> Unit) = SurfaceView(this).apply {
         holder.addCallback(object : SurfaceHolder.Callback {
             var camera: Camera? = null
             var last = 0L
@@ -194,22 +247,23 @@ class MainActivity : ComponentActivity() {
                         scanning = false
                         if (runCatching { Pairing.parse(text) }.isFailure) {
                             Diagnostics.add("Invalid QR format")
-                            status.value = Status("Scan the current Xfer code on your Mac.")
+                            showError("Scan the current Xfer code on your Mac.")
                             return@setPreviewCallback
                         }
                         Diagnostics.add("QR decoded · starting receiver")
                         try {
                             startForegroundService(Intent(this@MainActivity, Receiver::class.java).putExtra("code", text))
+                            onPaired()
                         } catch (e: RuntimeException) {
                             Diagnostics.failure("Start receiver", e)
-                            status.value = Status("Couldn’t start receiver. Reopen Xfer and scan again.")
+                            showError("Couldn’t start receiver. Reopen Xfer and scan again.")
                         }
                     }
                     cam.startPreview()
                 } catch (e: Exception) {
                     Diagnostics.failure("Camera", e)
                     scanning = false
-                    status.value = Status("Camera unavailable. Close other camera apps and retry.")
+                    showError("Camera unavailable. Close other camera apps and retry.")
                 }
             }
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}

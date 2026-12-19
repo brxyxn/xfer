@@ -38,6 +38,7 @@ val xferColors = darkColorScheme(primary = blue, onPrimary = Color(0xff102336),
 
 enum class Page(val title: String, val label: String, val icon: String) {
     Transfer("File transfer", "Transfer", "M3 7H21L16 2M21 17H3L8 22"),
+    Macs("My Macs", "Macs", "M4 16V5H20V16ZM2 19H22"),
     Files("Downloads / Xfer", "Files", "M2 19V5Q2 4 3 4H9L12 7H21Q22 7 22 8V19Q22 20 21 20H3Q2 20 2 19Z"),
     Settings("Settings", "Settings", "M3 7H6M12 7H21M3 17H12M18 17H21M6 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
 }
@@ -137,20 +138,24 @@ fun TransferSummary(state: Status, mac: String?) {
 }
 
 @Composable
-fun SavedMac(mac: Mac, connect: () -> Unit, forget: () -> Unit) {
+fun SavedMac(mac: Mac, current: Boolean, state: Status, connect: () -> Unit, forget: () -> Unit) {
     Tile(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(mac.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(mac.endpoint.pin.take(8), color = muted, fontSize = 12.sp)
             }
-            TextButton(forget) { Text("Forget", color = muted) }
-            OutlinedButton(connect) { Text("Connect") }
+            if (current) {
+                Text("Selected", color = blue)
+            } else {
+                TextButton(forget) { Text("Forget", color = muted) }
+                OutlinedButton(connect, enabled = state.incoming == null) {
+                    Text(if (state.active) "Switch" else "Connect")
+                }
+            }
         }
     }
 }
-
-data class Download(val name: String, val uri: Uri, val size: Long, val mime: String)
 
 @Composable
 fun EmptyFiles() {
@@ -158,12 +163,12 @@ fun EmptyFiles() {
 }
 
 @Composable
-fun SavedFile(item: Download, open: (Uri) -> Unit) {
-    FileRow(item.name, byteLabel(item.size), download = item, onClick = { open(item.uri) })
+fun SavedFile(item: Download, open: (Download) -> Unit) {
+    FileRow(item.name, byteLabel(item.size), download = item, onClick = { open(item) })
 }
 
 @Composable
-fun FileSection(file: Incoming?, downloads: List<Download>, showAll: () -> Unit, open: (Uri) -> Unit) {
+fun FileSection(file: Incoming?, downloads: List<Download>, showAll: () -> Unit, open: (Download) -> Unit) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("File details", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
         TextButton(showAll) { Text("View all") }

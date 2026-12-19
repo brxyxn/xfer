@@ -9,12 +9,13 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 
-val activeMac = MutableStateFlow<String?>(null)
+val activeMac = MutableStateFlow<Mac?>(null)
 val status = MutableStateFlow(Status())
 const val STOP = "local.xfer.STOP"
 const val folder = "Download/Xfer/"
 
 class Receiver : Service() {
+    private var nextConnection: Intent? = null
     private var stats = TransferStats()
     private val running = AtomicBoolean()
     @Volatile private var socket: java.net.Socket? = null
@@ -35,6 +36,7 @@ class Receiver : Service() {
 
     override fun onBind(intent: Intent?) = null
     override fun onDestroy() {
+        nextConnection = null
         stop("Disconnected")
         super.onDestroy()
     }
@@ -50,14 +52,30 @@ class Receiver : Service() {
 
     override fun onStartCommand(intent: Intent, flags: Int, startId: Int): Int {
         if (intent.action == STOP) {
+            nextConnection = null
             stop("Disconnected")
             if (!running.get()) stopSelf()
             return START_NOT_STICKY
         }
-        if (!running.compareAndSet(false, true)) return START_NOT_STICKY
+        if (!running.get()) {
+            begin(intent)
+        } else if (intent.hasExtra("code") || intent.getBooleanExtra("manual", false)) {
+            if (status.value.incoming != null) {
+                android.widget.Toast.makeText(this, "Finish the transfer before switching Macs.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                // Wait for the old socket and network callback to be released before switching.
+                nextConnection = intent
+                stop("Switching Macs")
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun begin(intent: Intent) {
+        running.set(true)
         stopped = null
         stats = TransferStats()
-        activeMac.value = intent.getStringExtra("pin")?.let { Pairings(this).get(it)?.name }
+        activeMac.value = intent.getStringExtra("pin")?.let { Pairings(this).get(it) }
         val notification = getSystemService(NotificationManager::class.java)!!
         notification.createNotificationChannel(NotificationChannel("xfer", "Receiving files", NotificationManager.IMPORTANCE_LOW))
         val disconnect = PendingIntent.getService(this, 0, Intent(this, Receiver::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
@@ -87,6 +105,11 @@ class Receiver : Service() {
                 runCatching { networks.unregisterNetworkCallback(callback) }
                 Handler(mainLooper).post {
                     stopped?.let { Diagnostics.add(it) }
+                    nextConnection?.let {
+                        nextConnection = null
+                        begin(it)
+                        return@post
+                    }
                     running.set(false)
                     activeMac.value = null
                     status.value = Status(stopped ?: failure)
@@ -95,7 +118,6 @@ class Receiver : Service() {
                 }
             }
         }.start()
-        return START_NOT_STICKY
     }
 
     private class Refused(message: String) : Exception(message)
@@ -125,7 +147,7 @@ class Receiver : Service() {
                     Pairings(this).save(name, saved)
                     manual = false
                     failures = 0
-                    activeMac.value = name
+                    activeMac.value = Mac(name, saved)
                     established = true
                 }
             } catch (e: Exception) {
@@ -200,6 +222,7 @@ class Receiver : Service() {
                 require(size <= Environment.getExternalStorageDirectory().usableSpace - 1048576)
                 val values = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
+                    mimeFromName(name)?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
                     put(MediaStore.Downloads.RELATIVE_PATH, folder)
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }

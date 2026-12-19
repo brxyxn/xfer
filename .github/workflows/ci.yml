@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Protocol, queues and macOS
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Swift and Kotlin interoperability
+        env:
+          JSON_JAR: build/json.jar
+          ZXING_JAR: build/zxing.jar
+        run: |
+          mkdir -p build
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o "$JSON_JAR"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.0/core-3.5.0.jar -o "$ZXING_JAR"
+          ./protocol/test.sh
+      - name: Build universal macOS app
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            export XFER_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          ./macos/build.sh --universal
+      - name: Archive the signed bundle
+        if: github.ref_type == 'tag'
+        run: ditto -c -k --keepParent build/Xfer.app build/Xfer-macOS.zip
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: macos
+          path: build/Xfer-macOS.zip
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Test and build Android
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=("-PxferVersion=${GITHUB_REF_NAME#v}" "-PxferVersionCode=$((GITHUB_RUN_NUMBER + 2))")
+          fi
+          ./android/gradlew --no-daemon testDebugUnitTest assembleRelease "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: unsigned-android
+          path: android/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1

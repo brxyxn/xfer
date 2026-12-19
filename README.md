@@ -12,6 +12,8 @@ Send files from a Mac to Android phones on a trusted local network. Scan a QR co
 
 ## Build and install
 
+See [Releasing Xfer](docs/releases.md) for pull request checks, signing setup and tag-driven GitHub Releases.
+
 This repository contains source code. Build both apps from the same checkout. If upgrading from version 1, update both apps and pair again. Run the commands below from the repository root.
 
 ### Mac sender
@@ -41,8 +43,8 @@ Use an authorized USB debugging device for the last command, or copy the debug A
 
 1. Join the same LAN. Open Xfer on the Mac and scan its QR from Android. Keep the code private. Each code authorizes one phone, expires after five minutes and can be replaced with **Regenerate code**.
 2. Click **+** for another phone. Existing connections stay active. Open the device selector to switch phones or use the row menu to rename similar phones.
-3. Check the selected phone, then drop files or click **Select files**. Files send automatically in order. Switch phones to start another queue in parallel. Android lists up to 50 recent files in **Downloads/Xfer**.
-4. To switch Macs, disconnect on Android and choose a saved Mac or scan another code. On a fresh launch Android tries the last Mac. The foreground receiver retries brief outages, waits up to 30 seconds for Wi-Fi and falls back to **Connect** or a new scan. Discovery uses Bonjour and Android NSD if the saved address fails. Multicast filtering may prevent discovery.
+3. Check the selected phone, then drop files or click **Select files**. Files send automatically in order. Switch phones to start another queue in parallel. The **Files** tab lists up to 50 recent files in **Downloads/Xfer**. Tap a file to open it in a compatible app. If no viewer is installed, Xfer offers the Android share sheet.
+4. On Android, open **Macs → Add Mac** and scan another Mac’s code. Tap **Switch** to change the active Mac or **Connect** when offline. Only one Mac can send to this phone at a time. Finish the current transfer before switching. On a fresh launch Android tries the last Mac. The foreground receiver retries brief outages, waits up to 30 seconds for Wi-Fi and falls back to **Connect** or a new scan. Discovery uses Bonjour and Android NSD if the saved address fails. Multicast filtering may prevent discovery.
 
 **Disconnect** on the Mac pauses automatic reconnection for that phone until a manual connection or Mac app restart. **Forget device** on the Mac revokes authorization, including any live connection. Forgetting a Mac on Android deletes its local pairing key. Remove the old row on the Mac too if you plan to pair again.
 
