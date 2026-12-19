@@ -9,14 +9,13 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 
-data class Status(val text: String = "Ready to pair", val active: Boolean = false,
-                  val name: String? = null, val fraction: Float = 0f)
 val activeMac = MutableStateFlow<String?>(null)
 val status = MutableStateFlow(Status())
 const val STOP = "local.xfer.STOP"
 const val folder = "Download/Xfer/"
 
 class Receiver : Service() {
+    private var stats = TransferStats()
     private val running = AtomicBoolean()
     @Volatile private var socket: java.net.Socket? = null
     @Volatile private var stopped: String? = null
@@ -57,6 +56,7 @@ class Receiver : Service() {
         }
         if (!running.compareAndSet(false, true)) return START_NOT_STICKY
         stopped = null
+        stats = TransferStats()
         activeMac.value = intent.getStringExtra("pin")?.let { Pairings(this).get(it)?.name }
         val notification = getSystemService(NotificationManager::class.java)!!
         notification.createNotificationChannel(NotificationChannel("xfer", "Receiving files", NotificationManager.IMPORTANCE_LOW))
@@ -116,7 +116,7 @@ class Receiver : Service() {
                 val network = available ?: throw Refused("Join Wi-Fi, then retry.")
                 wifi = network
                 val pair = if (!find) saved else {
-                    status.value = Status("Looking for your Mac…", true)
+                    status.value = Status("Looking for your Mac…", true, stats)
                     Diagnostics.add("Wi-Fi discovery")
                     discover(this, network, saved) { stopped != null } ?: error("No service")
                 }
@@ -138,7 +138,7 @@ class Receiver : Service() {
                 }, e)
                 if (!established) failures++
                 find = !established && !find
-                status.value = Status("Reconnecting…", true)
+                status.value = Status("Reconnecting…", true, stats)
                 if (!find) repeat(10) {
                     if (stopped != null) return
                     Thread.sleep(200)
@@ -178,7 +178,7 @@ class Receiver : Service() {
             }
             Diagnostics.add("Paired")
             tls.soTimeout = 0
-            status.value = Status("Connected · Waiting for a file", true)
+            status.value = Status("Connected · Waiting for a file", true, stats)
             while (stopped == null) {
                 val offer = wire.message()
                 require(offer.getString("type") == "offer")
@@ -209,27 +209,29 @@ class Receiver : Service() {
                 val reason = "Cannot create download. Check free storage and retry."
                 Diagnostics.add("Download creation failed or insufficient space")
                 wire.send("reject", "reason" to reason)
-                status.value = Status(reason, true)
+                status.value = Status(reason, true, stats)
                 return
             }
             val failure = output.use {
                 wake.acquire(6 * 60 * 60 * 1000L)
-                status.value = Status("Receiving", true, name)
+                val started = SystemClock.elapsedRealtime()
+                status.value = Status("Receiving", true, stats, Incoming(name, size))
                 wire.send("accept")
                 var last = 0L
                 wire.copy(size, it) { count ->
                     val now = SystemClock.elapsedRealtime()
                     if (now - last > 150 || count == size) {
                         last = now
-                        status.value = Status("Receiving", true, name, count.toFloat() / size)
+                        status.value = Status("Receiving", true, stats, Incoming(name, size, count, now - started))
                     }
                 }
             }
             if (failure == null && stopped == null) {
                 published = resolver.update(row, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1
             }
+            if (published) stats = stats.saved(size)
             val reason = failure ?: if (published) "Saved to Downloads/Xfer" else "Couldn’t save download"
-            status.value = Status(reason, true)
+            status.value = Status(reason, true, stats)
             Diagnostics.add(if (published) "File verified and saved" else "Transfer incomplete")
             wire.send("result", "ok" to published, "reason" to reason)
         } finally {

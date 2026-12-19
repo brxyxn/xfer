@@ -31,7 +31,7 @@ These checks still require a Mac and two Android devices. Run with the router's 
 
 ## Connection diagnostics
 
-Diagnostics are off by default. On each device open **Settings** and enable **Connection diagnostics**. On Mac use the gear in the window or menu bar panel, or press Command-comma. On Android tap **Settings** at the top of the main screen. Each app remembers its own preference. Switching off diagnostics stops collection and clears the in-memory report without disconnecting.
+Diagnostics are off by default. On each device open **Settings** and enable **Connection diagnostics**. On Mac use the gear in the window or menu bar panel, or press Command-comma. On Android tap **Settings** in the bottom navigation bar. Each app remembers its own preference. Switching off diagnostics stops collection and clears the in-memory report without disconnecting.
 
 Start with no file queued. Expand **Connection diagnostics**, then scan with Xfer on Android. Tap **Copy diagnostics** in both apps before scanning again. The Mac displays newest events first and copies them in chronological order. Android shows elapsed milliseconds since the start of the scan attempt.
 

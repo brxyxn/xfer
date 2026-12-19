@@ -29,6 +29,11 @@ fun main() {
         override fun getInputStream() = input
         override fun getOutputStream() = OutputStream.nullOutputStream()
     })
+    val partial = Incoming("sample", 4_000_000_000L, 2_000_000_000L, 20_000)
+    check(partial.fraction == 0.5f && partial.speed == 100_000_000L)
+    check(Incoming("empty", 0).fraction == 1f && Incoming("empty", 0).speed == 0L)
+    check(byteLabel(0) == "0 B" && byteLabel(4_294_967_296L).endsWith(" GB"))
+    var stats = TransferStats()
     repeat(5) { index ->
         val offer = wire.message()
         val size = offer.getLong("size")
@@ -41,8 +46,10 @@ fun main() {
             3 -> check(result!!.startsWith("Verification failed"))
             else -> check(result == null)
         }
+        if (result == null) stats = stats.saved(size)
         println("$size bytes · ${result ?: "verified"}")
     }
+    check(stats == TransferStats(3, 262149L + 4294967301L))
     check(runCatching { wire.copy(262145, OutputStream.nullOutputStream()) {} }.exceptionOrNull() is IllegalArgumentException)
     println("Oversized frame rejected")
 }

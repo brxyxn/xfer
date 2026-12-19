@@ -19,12 +19,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.zxing.*
@@ -67,99 +68,101 @@ class MainActivity : ComponentActivity() {
             pairings.last?.let { connect(it, false) }
         }
         setContent {
-            var settings by rememberSaveable { mutableStateOf(false) }
+            var page by rememberSaveable { mutableStateOf(Page.Transfer) }
             val enabled by Diagnostics.enabled.collectAsState()
-            BackHandler(enabled = settings) { settings = false }
             val state by status.collectAsState()
             val macName by activeMac.collectAsState()
-            var macs by remember(state.text, state.active) { mutableStateOf(pairings.all()) }
-            var files by remember { mutableStateOf(emptyList<Pair<String, Uri>>()) }
-            LaunchedEffect(state.text, state.name) {
-                if (state.name == null) files = withContext(Dispatchers.IO) { history() }
+            var macs by remember(state.active) { mutableStateOf(pairings.all()) }
+            var files by remember { mutableStateOf(emptyList<Download>()) }
+            LaunchedEffect(state.stats.files, state.active, page) {
+                files = withContext(Dispatchers.IO) { history() }
             }
-            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xff006960))) {
-                Surface(Modifier.fillMaxSize(), color = Color(0xfff4f8f7)) {
-                    if (settings) {
-                        SettingsPage(enabled, onToggle = { Diagnostics.setEnabled(this, it) },
-                            onBack = { settings = false })
-                        return@Surface
+            BackHandler(enabled = scanning || page != Page.Transfer) {
+                if (scanning) scanning = false else page = Page.Transfer
+            }
+            MaterialTheme(colorScheme = xferColors) {
+                Scaffold(
+                    topBar = {
+                        Header(if (scanning) "Scan Mac code" else page.title,
+                            back = when {
+                                scanning -> ({ scanning = false })
+                                page != Page.Transfer -> ({ page = Page.Transfer })
+                                else -> null
+                            })
+                    },
+                    bottomBar = {
+                        if (!scanning) Tabs(page) { page = it }
                     }
-                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Xfer", style = MaterialTheme.typography.displayMedium)
-                            if (!scanning) TextButton(onClick = { settings = true }) { Text("Settings") }
+                ) { padding ->
+                    if (page == Page.Files) {
+                        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (files.isEmpty()) item { EmptyFiles() }
+                            items(files, key = { it.uri }) { download -> SavedFile(download, ::openFile) }
                         }
-                        Text(if (scanning) "Center the Mac code in the camera" else state.text, style = MaterialTheme.typography.titleLarge)
+                        return@Scaffold
+                    }
+                    val scroll = key(page, scanning) { rememberScrollState() }
+                    Column(Modifier.padding(padding).fillMaxSize().verticalScroll(scroll)
+                        .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
                         if (scanning) {
-                            AndroidView(factory = { preview() }, modifier = Modifier.fillMaxWidth().aspectRatio(0.75f))
-                            TextButton(onClick = { scanning = false }) { Text("Cancel") }
-                        } else if (state.active) {
-                            macName?.let {
-                                Text(it, style = MaterialTheme.typography.titleMedium)
-                            }
-                            state.name?.let {
-                                Text(it)
-                                LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
-                                Text("${(state.fraction * 100).toInt()}%")
-                            }
-                            OutlinedButton(onClick = { startService(Intent(this@MainActivity, Receiver::class.java).setAction(STOP)) }) {
-                                Text(if (state.name == null) "Disconnect" else "Cancel and disconnect")
-                            }
-                        } else {
-                            macs.forEach { mac ->
-                                val pin = mac.endpoint.pin
-                                Card(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(mac.name, style = MaterialTheme.typography.titleMedium)
-                                        Text("Offline · ${pin.take(8)}")
-                                        Row {
-                                            Button(onClick = { connect(pin, true) }) { Text("Connect") }
-                                            TextButton(onClick = {
-                                                pairings.forget(pin)
-                                                macs = pairings.all()
-                                            }) { Text("Forget") }
+                            Text("Center the code from Xfer on your Mac")
+                            AndroidView(factory = { preview() }, modifier = Modifier.widthIn(max = 420.dp)
+                                .fillMaxWidth().aspectRatio(0.75f))
+                        } else when (page) {
+                            Page.Settings -> SettingsPage(enabled) { Diagnostics.setEnabled(this@MainActivity, it) }
+                            Page.Transfer -> {
+                                TransferSummary(state, macName)
+                                if (state.active) {
+                                    OutlinedButton(onClick = {
+                                        startService(Intent(this@MainActivity, Receiver::class.java).setAction(STOP))
+                                    }) { Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect") }
+                                } else {
+                                    Button(onClick = { Diagnostics.begin(); permissions.launch(required + POST_NOTIFICATIONS) }) {
+                                        Text(if (macs.isEmpty()) "Scan Mac code" else "Pair or reconnect by QR")
+                                    }
+                                    macs.forEach { mac ->
+                                        val pin = mac.endpoint.pin
+                                        SavedMac(mac, { connect(pin, true) }) {
+                                            pairings.forget(pin)
+                                            macs = pairings.all()
                                         }
                                     }
                                 }
+                                FileSection(state.incoming, files.take(5), { page = Page.Files }, ::openFile)
+                                val trace by Diagnostics.lines.collectAsState()
+                                if (enabled && trace.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    Text("Connection diagnostics", style = MaterialTheme.typography.titleMedium)
+                                    Text(trace.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = {
+                                        val clipboard = getSystemService(ClipboardManager::class.java)!!
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Xfer diagnostics", trace.joinToString("\n")))
+                                    }) { Text("Copy diagnostics") }
+                                }
                             }
-                            Text("Join the same Wi-Fi as your Mac. Files save automatically until you disconnect.")
-                            Button(onClick = { Diagnostics.begin(); permissions.launch(required + POST_NOTIFICATIONS) }) {
-                                Text(if (macs.isEmpty()) "Scan Mac code" else "Pair or reconnect by QR")
-                            }
+                            Page.Files -> Unit
                         }
-                        val trace by Diagnostics.lines.collectAsState()
-                        if (enabled && !scanning && trace.isNotEmpty()) {
-                            HorizontalDivider()
-                            Text("Connection diagnostics", style = MaterialTheme.typography.titleMedium)
-                            Text(trace.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = {
-                                val clipboard = getSystemService(ClipboardManager::class.java)!!
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Xfer diagnostics", trace.joinToString("\n")))
-                            }) { Text("Copy diagnostics") }
-                        }
-                        HorizontalDivider()
-                        Text("Downloads / Xfer", style = MaterialTheme.typography.titleMedium)
-                        if (files.isEmpty()) Text("Received files will appear here.")
-                        files.forEach { (name, uri) ->
-                            TextButton(onClick = {
-                                runCatching {
-                                    startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                                }.onFailure { Toast.makeText(this@MainActivity, "No app could open this file", Toast.LENGTH_SHORT).show() }
-                            }) { Text("Open · $name") }
-                        }
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
         }
     }
 
+    private fun openFile(uri: Uri) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        }.onFailure { Toast.makeText(this, "No app could open this file", Toast.LENGTH_SHORT).show() }
+    }
+
     private fun history() = buildList {
         val collection = Downloads.EXTERNAL_CONTENT_URI
-        contentResolver.query(collection, arrayOf(Downloads.DISPLAY_NAME, Downloads._ID),
-            "relative_path=? AND is_pending=0", arrayOf(folder), "date_added DESC")?.use {
-            while (size < 50 && it.moveToNext()) add(it.getString(0) to ContentUris.withAppendedId(collection, it.getLong(1)))
+        contentResolver.query(collection, arrayOf(Downloads.DISPLAY_NAME, Downloads._ID, Downloads.SIZE, Downloads.MIME_TYPE),
+            "relative_path=? AND is_pending=0", arrayOf(folder), "date_added DESC, _id DESC")?.use {
+            while (size < 50 && it.moveToNext()) add(Download(it.getString(0),
+                ContentUris.withAppendedId(collection, it.getLong(1)), it.getLong(2), it.getString(3).orEmpty()))
         }
     }
 
@@ -220,12 +223,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SettingsPage(enabled: Boolean, onToggle: (Boolean) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack) { Text("← Back to Xfer") }
-        Text("Settings", style = MaterialTheme.typography.displaySmall)
-        HorizontalDivider()
+private fun SettingsPage(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth().toggleable(value = enabled, role = Role.Switch,
             onValueChange = onToggle).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
