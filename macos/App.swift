@@ -12,7 +12,7 @@ typealias ViewState<Value> = SwiftUI.State<Value>
     Settings {
       Preferences(sender: sender)
     }
-    MenuBarExtra("Xfer", systemImage: "arrow.up.doc") {
+    MenuBarExtra("Xfer", image: "XferTemplate") {
       Panel(s: sender, menuBar: true)
     }.menuBarExtraStyle(.window)
   }

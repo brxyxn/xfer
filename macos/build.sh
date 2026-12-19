@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 app=build/Xfer.app
 mkdir -p "$app/Contents/MacOS"
 cp macos/Info.plist "$app/Contents/"
+resources="$app/Contents/Resources"
+mkdir -p "$resources"
+cp macos/Resources/Xfer.icns macos/Resources/XferTemplate*.png "$resources/"
 if [[ -n "${XFER_VERSION:-}" ]]; then
   plutil -replace CFBundleShortVersionString -string "$XFER_VERSION" "$app/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "$XFER_VERSION" "$app/Contents/Info.plist"

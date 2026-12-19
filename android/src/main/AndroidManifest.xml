@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Xfer" android:allowBackup="false">
+    <application android:icon="@mipmap/xfer" android:theme="@android:style/Theme.Material.NoActionBar" android:label="Xfer" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

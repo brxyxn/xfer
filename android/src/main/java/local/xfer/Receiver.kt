@@ -80,7 +80,7 @@ class Receiver : Service() {
         notification.createNotificationChannel(NotificationChannel("xfer", "Receiving files", NotificationManager.IMPORTANCE_LOW))
         val disconnect = PendingIntent.getService(this, 0, Intent(this, Receiver::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         startForeground(1, Notification.Builder(this, "xfer")
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.xfer_mark)
             .setContentTitle("Xfer · Receiving enabled")
             .setContentText("Files save automatically to Downloads/Xfer")
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))

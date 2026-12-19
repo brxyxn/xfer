@@ -1,5 +1,6 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Xfer</string>
+<key>CFBundleIconFile</key><string>Xfer.icns</string>
 <key>CFBundleIdentifier</key><string>local.xfer.sender</string>
 <key>CFBundleName</key><string>Xfer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
