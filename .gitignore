@@ -1,0 +1,35 @@
+# Build output and local tooling
+build/
+.gradle/
+.kotlin/
+.cache/
+.idea/
+*.iml
+local.properties
+.DS_Store
+DerivedData/
+xcuserdata/
+__pycache__/
+*.log
+
+# Local configuration and signing material
+.env
+.env.*
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+*.pem
+*.mobileprovision
+key.properties
+keystore.properties
+signing.properties
+
+# Distributables and network captures
+*.app/
+*.apk
+*.aab
+*.dmg
+*.pcap
+*.pcapng
