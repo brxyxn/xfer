@@ -31,6 +31,8 @@ func localNetwork(_ path: NWPath) -> LAN? {
 @MainActor final class Sender: ObservableObject {
   @Published private(set) var diagnostics = Diagnostics()
   @Published var qr: NSImage?
+  @Published var selectedID: String?
+  var selected: Device? { devices.first { $0.id == selectedID } ?? devices.first }
   @Published var devices = [Device]()
   @Published var note = ""
   private var keys: Credentials?
@@ -78,6 +80,7 @@ func localNetwork(_ path: NWPath) -> LAN? {
   func forget(_ device: Device) {
     device.reset()
     devices.removeAll { $0 === device }
+    if selectedID == device.id { selectedID = devices.first(where: { $0.online })?.id }
     save()
     if devices.isEmpty { showCode() }
   }
@@ -246,6 +249,7 @@ func localNetwork(_ path: NWPath) -> LAN? {
       default: return
       }
       diagnostics.add("\(w.label) · authorized")
+      if selectedID == nil || hello["type"] as? String == "pair" { selectedID = id }
       try await device.connect(w, mac: Host.current().localizedName ?? "Mac")
     } catch {
       diagnostics.add("\(w.label) · \(Diagnostics.describe(error))")

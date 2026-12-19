@@ -1,17 +1,19 @@
 import SwiftUI
 
+// Use the property wrapper on toolchains that also provide a State macro.
+typealias ViewState<Value> = SwiftUI.State<Value>
+
 @main struct Xfer: App {
   @StateObject var sender = Sender()
   var body: some Scene {
     Window("Xfer", id: "main") {
       Panel(s: sender)
-    }.windowResizability(.contentSize)
+    }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
     Settings {
       Preferences(sender: sender)
     }
     MenuBarExtra("Xfer", systemImage: "arrow.up.doc") {
-      Panel(s: sender)
-      Button("Quit Xfer") { NSApp.terminate(nil) }.padding(.bottom)
+      Panel(s: sender, menuBar: true)
     }.menuBarExtraStyle(.window)
   }
 }
@@ -33,57 +35,80 @@ struct Preferences: View {
         )
         .fixedSize(horizontal: false, vertical: true)
       }
-    }.formStyle(.grouped).frame(width: 400, height: 180)
+    }.formStyle(.grouped).scrollContentBackground(.hidden)
+      .frame(width: 420, height: 180).background(charcoal).preferredColorScheme(.dark)
   }
 }
 
+private let charcoal = Color(white: 0.13)
+private let edge = Color.white.opacity(0.14)
+
 struct Panel: View {
   @ObservedObject var s: Sender
+  var menuBar = false
+  @ViewState private var managing = false
+
   var body: some View {
-    VStack(spacing: 16) {
-      HStack {
-        Image(systemName: "arrow.up.doc.fill").foregroundStyle(.teal)
-        Text("Xfer").bold()
-        Spacer()
-        if !s.devices.isEmpty {
-          Button {
-            if s.qr == nil { s.showCode() } else { s.hideCode() }
-          } label: {
-            Label(
-              s.qr == nil ? "Add device" : "Close code",
-              systemImage: s.qr == nil ? "plus.circle" : "xmark.circle"
-            ).labelStyle(.iconOnly)
-          }.buttonStyle(.borderless).help(s.qr == nil ? "Add device" : "Close code")
-        }
-        SettingsLink {
-          Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-        }.buttonStyle(.borderless).help("Settings")
-      }.font(.title2)
-      if !s.note.isEmpty {
-        Text(s.note)
-        Button("Retry connection") { s.reset() }
-      } else if let qr = s.qr {
-        Image(nsImage: qr).interpolation(.none).resizable().frame(width: 260, height: 260)
-          .padding(20).background(.white, in: RoundedRectangle(cornerRadius: 18))
-        Text("Scan in Xfer on the same Wi-Fi").font(.headline)
-        Text("One device per code · Refreshes every 5 minutes").font(.caption).foregroundStyle(
-          .secondary)
-        Button("Regenerate code") { s.showCode() }
-      } else if s.devices.isEmpty {
-        ProgressView("Starting Xfer…")
-      } else {
+    VStack(spacing: 20) {
+      ZStack {
+        Text(s.qr == nil ? "Send files" : "Pair a device").font(.title2.bold())
         HStack {
-          Text("My devices").font(.headline)
           Spacer()
-          Button("Add device") { s.showCode() }.buttonStyle(.link)
-        }
-        ScrollView {
-          VStack(spacing: 10) {
-            ForEach(s.devices) { device in DeviceRow(device: device, sender: s) }
+          if s.qr != nil && !s.devices.isEmpty {
+            Button {
+              s.hideCode()
+            } label: {
+              Label("Close code", systemImage: "xmark")
+            }
+          } else {
+            SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
           }
-        }.frame(height: min(390, CGFloat(s.devices.count) * 116 + 48))
-        Text("Drop a file on a connected device or click to choose.")
-          .font(.callout).foregroundStyle(.secondary)
+        }.labelStyle(.iconOnly).buttonStyle(.borderless).font(.title3)
+      }
+      if let qr = s.qr, s.note.isEmpty {
+        Text("Scan in Xfer on the same Wi-Fi").foregroundStyle(.secondary)
+        Image(nsImage: qr).interpolation(.none).resizable().frame(width: 224, height: 224)
+          .padding(16).background(.white, in: RoundedRectangle(cornerRadius: 14))
+        Text("One device per code · Refreshes every 5 minutes").foregroundStyle(.secondary)
+        Button("Regenerate code") { s.showCode() }.buttonStyle(QuietButton())
+      } else {
+        if let device = s.selected {
+          HStack(spacing: 8) {
+            Button {
+              managing.toggle()
+            } label: {
+              DeviceLabel(device: device, devices: s.devices)
+            }
+            .buttonStyle(QuietButton()).help("Choose or manage devices")
+            .popover(isPresented: $managing) {
+              VStack(alignment: .leading, spacing: 10) {
+                Text("My devices").font(.headline)
+                ScrollView {
+                  VStack(spacing: 4) {
+                    ForEach(s.devices) { phone in
+                      DeviceRow(device: phone, sender: s) {
+                        s.selectedID = phone.id
+                        managing = false
+                      }
+                    }
+                  }
+                }.frame(height: min(280, CGFloat(s.devices.count) * 56))
+              }.padding(14).frame(width: 324).background(charcoal)
+            }
+            Button {
+              s.showCode()
+            } label: {
+              Label("Add device", systemImage: "plus").labelStyle(.iconOnly).frame(height: 16)
+            }.buttonStyle(QuietButton()).help("Add device").disabled(!s.note.isEmpty)
+          }
+          TransferList(device: device).id(device.id)
+        } else if s.note.isEmpty {
+          ProgressView("Starting Xfer…").frame(height: 220)
+        }
+        if !s.note.isEmpty {
+          Text(s.note)
+          Button("Retry connection") { s.reset() }
+        }
       }
       if s.diagnostics.enabled {
         DisclosureGroup("Connection diagnostics") {
@@ -102,94 +127,91 @@ struct Panel: View {
           }
         }
       }
-    }.padding(24).frame(width: 396)
+      if menuBar {
+        Divider()
+        Button("Quit Xfer") { NSApp.terminate(nil) }.buttonStyle(.borderless)
+      }
+    }.padding(20).frame(width: 520).background(charcoal.ignoresSafeArea())
+      .preferredColorScheme(.dark)
+  }
+}
+
+struct QuietButton: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.fontWeight(.medium)
+      .padding(.horizontal, 12).padding(.vertical, 8)
+      .background(
+        .white.opacity(configuration.isPressed ? 0.14 : 0.055),
+        in: RoundedRectangle(cornerRadius: 7)
+      )
+      .overlay(RoundedRectangle(cornerRadius: 7).stroke(edge))
+      .contentShape(Rectangle())
+  }
+}
+
+struct DeviceLabel: View {
+  @ObservedObject var device: Device
+  let devices: [Device]
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "iphone")
+      Text(device.peer).lineLimit(1).truncationMode(.middle)
+      if devices.contains(where: { $0 !== device && $0.peer == device.peer }) {
+        Text(device.id.prefix(6)).font(.caption.monospaced())
+      }
+      Circle().fill(device.online ? Color.green : .secondary).frame(width: 7, height: 7)
+        .accessibilityLabel(device.online ? "Connected" : "Offline")
+      Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+    }.frame(height: 16)
   }
 }
 
 struct DeviceRow: View {
   @ObservedObject var device: Device
   let sender: Sender
-  private var available: Bool { device.online && device.pending == nil }
-  @ViewBuilder var actions: some View {
-    Button("Rename…") {
-      device.draft = device.peer
-      device.renaming = true
-    }
-    if device.online {
-      Button("Disconnect") {
-        device.paused = true
-        device.reset()
-      }
-    }
-    Divider()
-    Button("Forget device", role: .destructive) { sender.forget(device) }
-  }
+  let choose: () -> Void
+  @ViewState private var draft = ""
+  @ViewState private var renaming = false
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Button {
-          let panel = NSOpenPanel()
-          panel.canChooseDirectories = false
-          if panel.runModal() == .OK, let url = panel.url { device.select(url) }
-        } label: {
-          HStack(spacing: 12) {
-            Image(systemName: "iphone").font(.title).foregroundStyle(
-              device.online ? Color.teal : .secondary)
-            VStack(alignment: .leading, spacing: 4) {
-              Text(device.peer).font(.headline).lineLimit(1)
-              HStack {
-                Circle().fill(device.online ? Color.green : Color.secondary).frame(
-                  width: 7, height: 7)
-                Text(device.online ? "Connected" : "Offline")
-                Text(String(device.id.prefix(6))).font(.caption.monospaced())
-              }.foregroundStyle(.secondary)
-            }
-            Spacer()
-          }.contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!available)
-        Menu {
-          actions
-        } label: {
-          Image(systemName: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      }
-      if let file = device.pending {
-        Text(file.lastPathComponent).lineLimit(1).truncationMode(.middle)
-        ProgressView(value: device.progress).tint(.teal)
+    HStack {
+      Button(action: choose) {
         HStack {
-          Text(device.rate).monospacedDigit().font(.caption)
+          Image(systemName: "checkmark").opacity(sender.selected === device ? 1 : 0)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(device.peer).lineLimit(1)
+            Text("\(device.online ? "Connected" : "Offline") · \(device.id.prefix(6))")
+              .foregroundStyle(.secondary).font(.caption)
+          }
           Spacer()
-          Button("Cancel") { device.cancel() }.disabled(device.awaitingResult)
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      Menu {
+        Button("Rename…") {
+          draft = device.peer
+          renaming = true
         }
-      } else {
-        if !device.note.isEmpty { Text(device.note).lineLimit(2).font(.caption) }
-        if let retry = device.retry, device.online {
-          Button("Retry file") { device.select(retry) }
+        if device.online {
+          Button("Disconnect") {
+            device.paused = true
+            device.reset()
+          }
         }
+        Divider()
+        Button("Forget device", role: .destructive) { sender.forget(device) }
+      } label: {
+        Image(systemName: "ellipsis.circle")
       }
-    }.padding(14)
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    }.padding(.horizontal, 8).frame(height: 52)
       .background(
-        .teal.opacity(device.targeted ? 0.2 : 0.06), in: RoundedRectangle(cornerRadius: 14)
+        .white.opacity(sender.selected === device ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 8)
       )
-      .overlay(
-        RoundedRectangle(cornerRadius: 14).stroke(
-          .teal.opacity(device.targeted ? 1 : 0.16), lineWidth: 2)
-      )
-      .contentShape(Rectangle())
-      .contextMenu { actions }
-      .dropDestination(for: URL.self) { urls, _ in
-        guard available, urls.count == 1, urls[0].isFileURL else { return false }
-        device.select(urls[0])
-        return true
-      } isTargeted: {
-        device.targeted = available && $0
-      }
-      .alert("Rename device", isPresented: $device.renaming) {
-        TextField("Device name", text: $device.draft)
+      .alert("Rename device", isPresented: $renaming) {
+        TextField("Device name", text: $draft)
         Button("Cancel", role: .cancel) {}
         Button("Save") {
-          let name = device.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+          let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
           if !name.isEmpty {
             device.peer = String(name.prefix(60))
             sender.save()

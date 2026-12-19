@@ -1,6 +1,6 @@
 # Xfer
 
-Send files from a Mac to Android phones on a trusted local network. Scan a QR code once per phone, then drop a file on the device you want. Transfers run directly between devices without an account, cloud storage or an internet connection.
+Send files from a Mac to Android phones on a trusted local network. Scan a QR code once per phone, then choose a phone and drop files into Xfer. Transfers run directly between devices without an account, cloud storage or an internet connection.
 
 **macOS 14+ · Android 14+ · IPv4 LAN**
 
@@ -40,13 +40,13 @@ Use an authorized USB debugging device for the last command, or copy the debug A
 ## Pair and send
 
 1. Join the same LAN. Open Xfer on the Mac and scan its QR from Android. Keep the code private. Each code authorizes one phone, expires after five minutes and can be replaced with **Regenerate code**.
-2. Click **Add device** or **+** for another phone. Existing connections stay active. Check the new device name and rename similar phones using the row menu.
-3. Drop one file onto a connected row or click it to choose a file. Different phones can receive in parallel. Android lists up to 50 recent files in **Downloads/Xfer**.
+2. Click **+** for another phone. Existing connections stay active. Open the device selector to switch phones or use the row menu to rename similar phones.
+3. Check the selected phone, then drop files or click **Select files**. Files send automatically in order. Switch phones to start another queue in parallel. Android lists up to 50 recent files in **Downloads/Xfer**.
 4. To switch Macs, disconnect on Android and choose a saved Mac or scan another code. On a fresh launch Android tries the last Mac. The foreground receiver retries brief outages, waits up to 30 seconds for Wi-Fi and falls back to **Connect** or a new scan. Discovery uses Bonjour and Android NSD if the saved address fails. Multicast filtering may prevent discovery.
 
 **Disconnect** on the Mac pauses automatic reconnection for that phone until a manual connection or Mac app restart. **Forget device** on the Mac revokes authorization, including any live connection. Forgetting a Mac on Android deletes its local pairing key. Remove the old row on the Mac too if you plan to pair again.
 
-Mac cancellation keeps the connection available. Phone cancellation disconnects. After interruption, reconnect and use **Retry file** on the original row to restart from byte zero. If an acknowledgment was lost, check Downloads first to avoid a duplicate. Published files stay on the phone.
+Mac cancellation keeps the connection available. Phone cancellation disconnects. Queued files resume automatically when that phone reconnects. Use **Retry** to add an interrupted or cancelled file to the end of the queue and restart it from byte zero. Queues last until you quit Xfer or forget the phone. If an acknowledgment was lost, check Downloads first to avoid a duplicate. Published files stay on the phone.
 
 If pairing fails, check the Mac firewall rule for Xfer and both devices’ local network permissions. Use a shared subnet without guest or client isolation. Xfer uses a directly connected Wi-Fi route on Android. On Macs with several active connections, check that the selected interface belongs to the same LAN. Internet access is unnecessary during use.
 

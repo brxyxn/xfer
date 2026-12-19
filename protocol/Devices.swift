@@ -6,7 +6,7 @@ final class Phone: DeviceConnection {
   lazy var replies = channel.stream.makeAsyncIterator()
   var messages = [Message]()
   var data = Data()
-  func send(_ message: Message) async throws { messages.append(message) }
+  func send(_ message: Message) async throws { await MainActor.run { messages.append(message) } }
   func write(_ bytes: Data) async throws { data.append(bytes) }
   func message() async throws -> Message {
     guard let reply = await replies.next() else { throw Failure.framing }
@@ -30,23 +30,46 @@ final class Phone: DeviceConnection {
     let one = Task { try? await a.connect(first, mac: "Mac") }
     let two = Task { try? await b.connect(second, mac: "Mac") }
     while !a.online || !b.online { await Task.yield() }
-    a.select(url)
-    b.select(url)
+    a.enqueue([url, url])
+    b.enqueue([url, url, url.deletingLastPathComponent(), url])
+    let interrupted = a.transfers[0]
+    let resumed = a.transfers[1]
+    let cancelled = b.transfers[1]
+    b.cancel(cancelled)
+    precondition(cancelled.state == .cancelled)
+    b.dismiss(cancelled)
     while first.messages.count < 2 || second.messages.count < 2 { await Task.yield() }
     let reconnect = Task { try? await a.connect(replacement, mac: "Mac") }
     await one.value
-    while !a.online { await Task.yield() }
-    precondition(a.retry == url && b.pending == url && b.online)
-    a.select(url)
     while replacement.messages.count < 2 { await Task.yield() }
+    precondition(interrupted.state == .failed("Interrupted") && resumed.state == .sending)
+    precondition(b.transfers[0].state == .sending && b.online)
+    a.retry(interrupted)
+    let retry = a.transfers[1]
+    precondition(retry.state == .queued)
     second.channel.continuation.yield(["type": "accept"])
     replacement.channel.continuation.yield(["type": "accept"])
-    while !a.awaitingResult || !b.awaitingResult { await Task.yield() }
+    while replacement.messages.count < 3 || second.messages.count < 3 { await Task.yield() }
     precondition(first.data.isEmpty && second.data == bytes && replacement.data == bytes)
-    a.reset()
+    precondition(resumed.progress == 1 && resumed.state == .verifying && retry.state == .queued)
     second.channel.continuation.yield(["type": "result", "ok": true])
-    while b.pending != nil { await Task.yield() }
-    precondition(b.online && b.retry == nil && b.note.hasPrefix("Sent "))
+    while second.messages.count < 4 { await Task.yield() }
+    precondition(
+      b.transfers[0].state == .sent && b.transfers[1].state == .failed("Can’t read file"))
+    precondition(b.transfers[2].state == .sending)
+    second.channel.continuation.yield(["type": "reject", "reason": "Full"])
+    while b.transfers[2].state == .sending { await Task.yield() }
+    precondition(b.transfers[2].state == .failed("Full"))
+    replacement.channel.continuation.yield(["type": "result", "ok": true])
+    while replacement.messages.count < 4 { await Task.yield() }
+    a.cancel(retry)
+    replacement.channel.continuation.yield(["type": "accept"])
+    while replacement.messages.count < 5 { await Task.yield() }
+    precondition(replacement.messages.last?["type"] as? String == "cancel")
+    replacement.channel.continuation.yield(["type": "result", "ok": false])
+    while retry.state != .cancelled { await Task.yield() }
+    precondition(a.online && b.online && resumed.state == .sent)
+    a.reset()
     b.reset()
     await two.value
     await reconnect.value
