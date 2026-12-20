@@ -3,12 +3,31 @@ import SwiftUI
 // Use the property wrapper on toolchains that also provide a State macro.
 typealias ViewState<Value> = SwiftUI.State<Value>
 
-@main struct Xfer: App {
+// SceneBuilder cannot switch window styles at runtime. Keep the macOS 14 fallback
+// separate so newer systems never reserve a title bar above the custom header.
+@main enum Xfer {
+  @MainActor static func main() {
+    if #available(macOS 15, *) {
+      XferApp<PlainWindowStyle>.main()
+    } else {
+      XferApp<HiddenTitleBarWindowStyle>.main()
+    }
+  }
+}
+
+private protocol PanelStyle: WindowStyle { init() }
+extension HiddenTitleBarWindowStyle: PanelStyle {}
+@available(macOS 15, *)
+extension PlainWindowStyle: PanelStyle {}
+
+private struct XferApp<Style: PanelStyle>: App {
   @StateObject var sender = Sender()
   var body: some Scene {
     Window("Xfer", id: "main") {
       Panel(s: sender)
-    }.windowStyle(.hiddenTitleBar).windowResizability(.contentSize)
+        .fixedSize(horizontal: false, vertical: true)
+        .ignoresSafeArea()
+    }.windowStyle(Style()).windowResizability(.contentSize)
     Settings {
       Preferences(sender: sender)
     }
@@ -16,6 +35,34 @@ typealias ViewState<Value> = SwiftUI.State<Value>
       Panel(s: sender, menuBar: true)
     }.menuBarExtraStyle(.window)
   }
+}
+
+// Keep dragging confined to the header so file drops and row actions stay independent.
+private struct WindowHeader: NSViewRepresentable {
+  final class DragArea: NSView {
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      guard let window else { return }
+      window.hasShadow = true
+      if #available(macOS 15, *) {
+        window.isOpaque = false
+        window.backgroundColor = .clear
+      } else {
+        window.backgroundColor = NSColor(charcoal)
+        window.titlebarSeparatorStyle = .none
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+          window.standardWindowButton(button)?.isHidden = true
+        }
+      }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+      window?.performDrag(with: event)
+    }
+  }
+
+  func makeNSView(context: Context) -> DragArea { DragArea() }
+  func updateNSView(_ view: DragArea, context: Context) {}
 }
 
 struct Preferences: View {
@@ -46,19 +93,29 @@ private let edge = Color.white.opacity(0.14)
 struct Panel: View {
   @ObservedObject var s: Sender
   var menuBar = false
+  @Environment(\.dismissWindow) private var dismissWindow
   @ViewState private var managing = false
 
   var body: some View {
     VStack(spacing: 20) {
       ZStack {
-        Text(s.qr == nil ? "Send files" : "Pair a device").font(.title2.bold())
+        if !menuBar { WindowHeader().frame(maxWidth: .infinity).frame(height: 24) }
+        Text(s.qr == nil ? "Send files" : "Pair a device")
+          .font(.title2.bold()).allowsHitTesting(false)
         HStack {
+          if !menuBar {
+            Button {
+              dismissWindow(id: "main")
+            } label: {
+              Label("Close window", systemImage: "xmark").frame(width: 24, height: 24)
+            }.help("Close window (⌘W)")
+          }
           Spacer()
           if s.qr != nil && !s.devices.isEmpty {
             Button {
               s.hideCode()
             } label: {
-              Label("Close code", systemImage: "xmark")
+              Label("Close code", systemImage: menuBar ? "xmark" : "checkmark")
             }
           } else {
             SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
@@ -131,7 +188,14 @@ struct Panel: View {
         Divider()
         Button("Quit Xfer") { NSApp.terminate(nil) }.buttonStyle(.borderless)
       }
-    }.padding(20).frame(width: 520).background(charcoal.ignoresSafeArea())
+    }.padding(20).frame(width: menuBar ? 520 : 620)
+      .background {
+        if #available(macOS 15, *), !menuBar {
+          RoundedRectangle(cornerRadius: 18, style: .continuous).fill(charcoal)
+        } else {
+          charcoal.ignoresSafeArea()
+        }
+      }
       .preferredColorScheme(.dark)
   }
 }
