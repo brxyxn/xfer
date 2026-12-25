@@ -22,6 +22,14 @@ import SwiftUI
   @Published var peer: String
   @Published var online = false
   @Published private(set) var transfers = [Transfer]()
+  @Published var receiving = false
+  @Published var received = ""
+  @Published private(set) var receiveResults = [String]()
+
+  func finishReceive(_ message: String) {
+    received = ""
+    receiveResults = Array(([message] + receiveResults).prefix(10))
+  }
   var paused = false
   private var current: (any DeviceConnection)?
   @Published private(set) var active: Transfer?

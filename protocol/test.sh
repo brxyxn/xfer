@@ -20,5 +20,5 @@ if [[ -n "${KOTLIN_COMPILER_CP:-}" ]]; then
 fi
 "${compiler[@]}" -classpath "$deps" "${runtime[@]}" android/src/main/java/local/xfer/{Wire,TransferStats}.kt protocol/Test.kt protocol/Proof.kt -d build/tests.jar
 java -cp "build/tests.jar:$deps" local.xfer.ProofKt | build/fixtures | java -Xmx32m -cp "build/tests.jar:$deps" local.xfer.TestKt
-swiftc -module-cache-path build/modules macos/{Identity,Wire,Device}.swift protocol/Devices.swift -o build/device-tests
+swiftc -module-cache-path build/modules macos/{Identity,Wire,Device,Upload}.swift protocol/Devices.swift -o build/device-tests
 build/device-tests

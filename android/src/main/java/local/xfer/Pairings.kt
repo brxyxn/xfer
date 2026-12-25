@@ -13,7 +13,9 @@ data class Mac(val name: String, val endpoint: Pairing)
 class Pairings(context: Context) {
     private val prefs = context.getSharedPreferences("macs", Context.MODE_PRIVATE)
     val last get() = prefs.getString("last", null)
-    fun all() = prefs.all.keys.filter { it != "last" }.mapNotNull { get(it) }.sortedBy { it.name }
+    val lastUpload get() = prefs.getString("lastUpload", null)
+    fun rememberUpload(pin: String) = prefs.edit().putString("lastUpload", pin).apply()
+    fun all() = prefs.all.keys.filter { it != "last" && it != "lastUpload" }.mapNotNull { get(it) }.sortedBy { it.name }
     fun get(pin: String): Mac? {
         val saved = prefs.getString(pin, null) ?: return null
         val json = JSONObject(saved)
@@ -28,15 +30,16 @@ class Pairings(context: Context) {
     }
 
     fun forget(pin: String) {
-        prefs.edit().remove(pin).apply { if (last == pin) remove("last") }.apply()
+        prefs.edit().remove(pin).apply { if (last == pin) remove("last"); if (lastUpload == pin) remove("lastUpload") }.apply()
         store().deleteEntry("xfer-$pin")
     }
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    fun authenticate(wire: Wire, pair: Pairing, manual: Boolean): JSONObject {
+    fun authenticate(wire: Wire, pair: Pairing, manual: Boolean, upload: Boolean = false): JSONObject {
         val challenge = wire.message()
         require(challenge.getString("type") == "challenge")
+        if (upload && !challenge.optBoolean("upload")) return JSONObject().put("type", "unsupported")
         val alias = "xfer-${pair.pin}"
         val store = store()
         if (!store.containsAlias(alias)) {
@@ -50,7 +53,7 @@ class Pairings(context: Context) {
         val key = store.getKey(alias, null) as PrivateKey
         val public = Base64.getEncoder().encodeToString(store.getCertificate(alias).publicKey.encoded)
         val proof = phoneProof(key, pair.pin, challenge.getString("nonce"))
-        wire.send(if (pair.token.isEmpty()) "resume" else "pair", "v" to 2,
+        wire.send(if (upload) "upload" else if (pair.token.isEmpty()) "resume" else "pair", "v" to 2,
             "key" to public, "proof" to proof, "manual" to manual,
             "token" to pair.token, "device" to android.os.Build.MODEL)
         return wire.message()

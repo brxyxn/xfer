@@ -35,6 +35,8 @@ func localNetwork(_ path: NWPath) -> LAN? {
   var selected: Device? { devices.first { $0.id == selectedID } ?? devices.first }
   @Published var devices = [Device]()
   @Published var note = ""
+  let receiveFolder = ReceiveFolder()
+  private var uploads = [String: Wire]()
   private var keys: Credentials?
   private var refresh: Task<Void, Never>?
   private var wantsCode = false
@@ -78,11 +80,16 @@ func localNetwork(_ path: NWPath) -> LAN? {
   }
 
   func forget(_ device: Device) {
-    device.reset()
+    disconnect(device)
     devices.removeAll { $0 === device }
     if selectedID == device.id { selectedID = devices.first(where: { $0.online })?.id }
     save()
     if devices.isEmpty { showCode() }
+  }
+
+  func disconnect(_ device: Device) {
+    uploads[device.id]?.close()
+    device.reset()
   }
 
   func hideCode() {
@@ -106,7 +113,7 @@ func localNetwork(_ path: NWPath) -> LAN? {
   func reset() {
     refresh?.cancel()
     keys = nil
-    for device in devices { device.reset() }
+    for device in devices { disconnect(device) }
     generation = UUID()
     listener?.cancel()
     listener = nil
@@ -213,7 +220,7 @@ func localNetwork(_ path: NWPath) -> LAN? {
     }
     do {
       let nonce = Credentials.random()
-      try await w.send(["type": "challenge", "nonce": nonce])
+      try await w.send(["type": "challenge", "nonce": nonce, "upload": true])
       let hello = try await w.message()
       guard epoch == generation, candidates.removeValue(forKey: candidate) != nil,
         let id = verifiedPhone(hello, pin: keys.fingerprint, nonce: nonce)
@@ -236,6 +243,14 @@ func localNetwork(_ path: NWPath) -> LAN? {
           devices.append(device)
           save()
         }
+      case "upload":
+        guard let known else { try await w.send(["type": "forgotten"]); return }
+        guard !known.paused else { try await w.send(["type": "paused"]); return }
+        guard uploads[id] == nil else { try await w.send(["type": "busy"]); return }
+        uploads[id] = w
+        defer { uploads.removeValue(forKey: id) }
+        try await receiveUpload(w, device: known, folder: receiveFolder)
+        return
       case "resume":
         guard let known else {
           try await w.send(["type": "forgotten"])
