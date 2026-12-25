@@ -72,10 +72,15 @@ class MainActivity : ComponentActivity() {
             pairings.last?.let { connect(it, false) }
         }
         setContent {
-            var page by rememberSaveable { mutableStateOf(Page.Transfer) }
+            val pairingForShare = intent.getBooleanExtra("returnAfterPairing", false)
+            var page by rememberSaveable { mutableStateOf(if (pairingForShare) Page.Macs else Page.Transfer) }
             val enabled by Diagnostics.enabled.collectAsState()
             val state by status.collectAsState()
             val selected by activeMac.collectAsState()
+            LaunchedEffect(selected) {
+                val pin = selected?.endpoint?.pin
+                if (pairingForShare && pin != null && pairings.get(pin) != null) finish()
+            }
             var macs by remember(state.active, selected) { mutableStateOf(pairings.all()) }
             var files by remember { mutableStateOf(emptyList<Download>()) }
             LaunchedEffect(state.stats.files, state.active, page) {
@@ -147,6 +152,9 @@ class MainActivity : ComponentActivity() {
                             }
                             Page.Transfer -> {
                                 TransferSummary(state, selected?.name)
+                                Button(onClick = {
+                                    startActivity(Intent(this@MainActivity, ShareActivity::class.java))
+                                }) { Text("Send files to Mac") }
                                 if (state.active) {
                                     OutlinedButton(onClick = disconnect) {
                                         Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect")

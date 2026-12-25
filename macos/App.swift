@@ -69,6 +69,7 @@ struct Preferences: View {
   @ObservedObject var sender: Sender
   var body: some View {
     Form {
+      ReceiveFolderSettings(folder: sender.receiveFolder)
       Section {
         Toggle(
           "Connection diagnostics",
@@ -83,7 +84,7 @@ struct Preferences: View {
         .fixedSize(horizontal: false, vertical: true)
       }
     }.formStyle(.grouped).scrollContentBackground(.hidden)
-      .frame(width: 420, height: 180).background(charcoal).preferredColorScheme(.dark)
+      .frame(width: 420, height: 300).background(charcoal).preferredColorScheme(.dark)
   }
 }
 
@@ -157,6 +158,14 @@ struct Panel: View {
             } label: {
               Label("Add device", systemImage: "plus").labelStyle(.iconOnly).frame(height: 16)
             }.buttonStyle(QuietButton()).help("Add device").disabled(!s.note.isEmpty)
+          }
+          if !device.received.isEmpty { Text(device.received).font(.caption) }
+          if !device.receiveResults.isEmpty {
+            DisclosureGroup("Recent uploads") {
+              ForEach(device.receiveResults.indices, id: \.self) { index in
+                Text(device.receiveResults[index]).font(.caption).lineLimit(2)
+              }
+            }
           }
           TransferList(device: device).id(device.id)
         } else if s.note.isEmpty {
@@ -255,10 +264,10 @@ struct DeviceRow: View {
           draft = device.peer
           renaming = true
         }
-        if device.online {
+        if device.online || device.receiving {
           Button("Disconnect") {
             device.paused = true
-            device.reset()
+            sender.disconnect(device)
           }
         }
         Divider()

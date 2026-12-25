@@ -21,3 +21,16 @@ Every frame starts with a four-byte unsigned big-endian payload length. A contro
 | Phone → Mac | result | Boolean ok and a reason string. Success follows verification, close and publication |
 
 Only one offer may be outstanding per phone. Wait for result or rejection before the next offer. A receiver-side write failure drains the remaining frames before returning failure. A broken connection, oversized length, unexpected message or excess file data aborts the session. The receiver deletes unpublished MediaStore entries on failure. If the OS kills the process outright, MediaStore may retain hidden pending rows until expiry.
+
+## Android uploads
+
+A Mac that supports uploads includes the boolean `upload: true` in its challenge. Android opens a
+separate connection to the same listener and sends a v2 `upload` hello with the existing key and
+nonce proof. Uploads require a known, unpaused phone. The Mac responds with `uploadReady`, or ends
+the attempt with `forgotten`, `paused`, `busy`, or `unavailable`. An unavailable destination includes
+a reason. Older peers continue using the original pairing and download flow.
+
+After `uploadReady` the existing offer, accept/reject, chunks, empty frame, end/cancel, and result
+sequence runs with the sender and receiver reversed. Send one file at a time and wait for its result
+or rejection before offering another. Android sends `done` to close a finished batch. Success means
+the Mac published the verified file. If the acknowledgment is lost, check the Mac before resending.

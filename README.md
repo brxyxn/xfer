@@ -1,6 +1,6 @@
 # Xfer
 
-Send files from a Mac to Android phones on a trusted local network. Scan a QR code once per phone,
+Send files between a Mac and Android phones on a trusted local network. Scan a QR code once per phone,
 then choose a phone and drop files into Xfer. Transfers run directly between devices without an
 account, cloud storage or an internet connection.
 
@@ -22,7 +22,7 @@ Releases.
 This repository contains source code. Build both apps from the same checkout. If upgrading from
 version 1, update both apps and pair again. Run the commands below from the repository root.
 
-### Mac sender
+### Mac app
 
 Install the Xcode Command Line Tools, then run
 
@@ -34,7 +34,7 @@ open build/Xfer.app
 The script builds for the current Mac’s architecture and signs the app locally. You can copy it to
 Applications. Allow local network access and incoming connections when prompted.
 
-### Android receiver
+### Android app
 
 Install JDK 17, Android SDK platform 37 and Android SDK Platform-Tools. Set `ANDROID_HOME` to your
 SDK directory. The example uses the default Android Studio location on macOS. Gradle needs internet
@@ -84,6 +84,17 @@ If pairing fails, check the Mac firewall rule for Xfer and both devices’ local
 Use a shared subnet without guest or client isolation. Xfer uses a directly connected Wi-Fi route on
 Android. On Macs with several active connections, check that the selected interface belongs to the
 same LAN. Internet access is unnecessary during use.
+
+## Send from Android to Mac
+
+In Photos, Files, or another Android app, select one or more files and choose **Share → Xfer**.
+You can also open Xfer and tap **Send files to Mac**. Review the files, choose a paired Mac, and tap
+**Send**. Keep Xfer running on the destination Mac and both devices on the same LAN.
+
+The Mac saves verified files to **Downloads/Xfer** by default. Use **Settings → Receive folder**
+to choose another folder, open it in Finder, or restore the default. The Mac accepts uploads from
+paired Android devices while Xfer is running. Update both apps to send from Android. Existing
+pairings still work.
 
 ## Development
 

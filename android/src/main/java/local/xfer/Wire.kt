@@ -75,6 +75,13 @@ class Wire(socket: Socket) {
         output.flush()
     }
 
+    fun writeChunk(data: ByteArray, count: Int) {
+        require(count in 0..bytes.size && count <= data.size)
+        output.writeInt(count)
+        output.write(data, 0, count)
+        output.flush()
+    }
+
     private fun frame(max: Int): Int {
         val n = input.readInt()
         require(n in 0..max)

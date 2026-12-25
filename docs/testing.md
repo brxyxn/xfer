@@ -29,6 +29,18 @@ These checks still require a Mac and two Android devices. Run with the router's 
 3. Lock the phone during transfer. Check the notification, progress and completion. Cancel from each end, interrupt Wi-Fi and remove a selected source. Confirm no incomplete file is visible, then retry. Test low storage on a test device or constrained emulator.
 4. Record file size and elapsed time from acceptance to the verified acknowledgment. Divide bytes by seconds and 1,000,000 for MB/s. Repeat three times and report the median with device models, OS versions and Wi-Fi band. Compare memory use on small and large files using Activity Monitor and `adb shell dumpsys meminfo local.xfer`.
 
+## Android-to-Mac acceptance
+
+1. With an existing pairing, use **Share → Xfer** from Photos with one photo and from Files with
+   multiple documents. Verify the selected Mac is shown and files arrive only after tapping **Send**.
+   Repeat with **Send files to Mac** in Xfer.
+2. Compare hashes for empty and large files. Share two files with the same name and check that both
+   are preserved. Lock Android during an upload and send a file from the Mac at the same time.
+3. Cancel mid-file, turn off Wi-Fi, and try a destination with insufficient space. Check for a clear
+   Android result and confirm Finder shows no partial file.
+4. Set a custom Mac receive folder, restart Xfer, and send again. Remove access to that folder and
+   check the failure. Select **Use Default** and confirm the next batch goes to **Downloads/Xfer**.
+
 ## Connection diagnostics
 
 Diagnostics are off by default. On each device open **Settings** and enable **Connection diagnostics**. On Mac use the gear in the window or menu bar panel, or press Command-comma. On Android tap **Settings** in the bottom navigation bar. Each app remembers its own preference. Switching off diagnostics stops collection and clears the in-memory report without disconnecting.
