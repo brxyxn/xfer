@@ -33,7 +33,7 @@ These checks still require a Mac and two Android devices. Run with the router's 
 
 1. With an existing pairing, use **Share → Xfer** from Photos with one photo and from Files with
    multiple documents. Verify the selected Mac is shown and files arrive only after tapping **Send**.
-   Repeat with **Send files to Mac** in Xfer.
+   Repeat with **Send files** in Xfer.
 2. Compare hashes for empty and large files. Share two files with the same name and check that both
    are preserved. Lock Android during an upload and send a file from the Mac at the same time.
 3. Cancel mid-file, turn off Wi-Fi, and try a destination with insufficient space. Check for a clear
@@ -56,3 +56,17 @@ Each app retains up to 40 events in memory. Reports include local addresses and 
 With Xfer running, use `python3 protocol/check_tls.py` to test the local listener with a TLS 1.3 capable Python runtime. Compare the printed fingerprint with Xfer diagnostics. This probe does not pair or test connectivity from the phone.
 
 Use `./protocol/check_tcp.sh --dry-run` to inspect the interface and filter. Running without the flag invokes `sudo tcpdump` to show connection attempts and resets on the Xfer port. Stop with Ctrl+C. If the Mac has several IPv4 addresses, set `XFER_IP` to the address shown in Xfer before running either probe.
+
+## Android-to-Android acceptance
+
+1. Connect two phones to the same Wi-Fi without internet. With no saved Macs, open **Receive from
+   phone** on one. Verify it appears in **Nearby phones** on the other. Leave the receive screen
+   and check that the listing disappears. Deny and restore local network access, then retry.
+2. Select files from Xfer and from **Share → Xfer**. Compare the six digits. Decline from either
+   side, wait out the one-minute prompt, or lock the receiver before both approve. No files should
+   appear. Reopen the receiver for each attempt and check that the code changes.
+3. Confirm on both sides, lock both screens and send empty, Unicode, duplicate-name and over-4-GiB
+   files together. Check progress, per-file results, hashes and **Files** history. Verify a second
+   sender cannot join the active batch.
+4. Cancel from both ends in separate runs, interrupt Wi-Fi and test low storage. Confirm no partial
+   downloads are visible and previous files survive. Reconnect to a saved Mac and test both directions.

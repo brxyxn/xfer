@@ -34,3 +34,21 @@ After `uploadReady` the existing offer, accept/reject, chunks, empty frame, end/
 sequence runs with the sender and receiver reversed. Send one file at a time and wait for its result
 or rejection before offering another. Android sends `done` to close a finished batch. Success means
 the Mac published the verified file. If the acknowledgment is lost, check the Mac before resending.
+
+## Android phone sessions
+
+While **Receive from phone** is open, the receiver advertises its model over Wi-Fi DNS-SD
+(`_xfer-phone._tcp`) with a `pin` TXT field containing the lowercase SHA-256 hex digest of its
+DER certificate. The sender connects over directly routed IPv4 and checks the advertised pin
+during TLS 1.3 setup. Discovery is unauthenticated. The users must also compare the code.
+
+Both endpoints send a framed `phone` control with integer `v = 1` and a `device` display name.
+Each derives four bytes from the TLS exporter with label `EXPORTER-Xfer-phone-v1` and no context.
+Interpret as unsigned big-endian, take modulo 1,000,000 and display six decimal digits including
+leading zeros. Never send the digits over the connection or log them.
+
+Each side sends `confirm` on local approval, or `decline` on rejection or a 60-second prompt timeout.
+Both approvals are required before the sender starts the existing upload offer sequence. Any other
+frame during confirmation ends the connection. The receiver stops advertising on connection and
+serves only that batch, ending on `done` or disconnect. No Mac pairing messages or saved phone
+authorizations are involved.

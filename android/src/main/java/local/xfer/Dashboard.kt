@@ -114,11 +114,11 @@ fun TransferSummary(state: Status, mac: String?) {
         Column(Modifier.offset(y = 67.dp).background(ink, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp)
             .widthIn(max = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (file != null) "Receiving from" else if (mac != null) "Mac" else "Xfer", color = muted, fontSize = 12.sp)
-            Text(mac ?: if (state.active) "Connecting…" else "Mac to Android", fontWeight = FontWeight.SemiBold,
+            Text(mac ?: if (state.active) "Connecting…" else "Local transfers", fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    Text(if (!state.active && state.text == "Ready to pair") "Join the same Wi-Fi as your Mac. Files save automatically until you disconnect."
+    Text(if (!state.active && state.text == "Ready to pair") "Join the same Wi-Fi to share files with a phone or Mac."
         else state.text, color = muted, fontSize = 14.sp, textAlign = TextAlign.Center)
     if (state.active) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

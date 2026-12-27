@@ -24,6 +24,10 @@ import kotlinx.coroutines.withContext
 class ShareActivity : ComponentActivity() {
     private val pairings by lazy { Pairings(this) }
     private var files by mutableStateOf(listOf<Uri>())
+    private var discovery: PhoneDiscovery? = null
+    private var phones by mutableStateOf(listOf<NearbyPhone>())
+    private var hasNetworkPermission by mutableStateOf(false)
+    private var nearbyError by mutableStateOf("")
     private var macs by mutableStateOf(listOf<Mac>())
     private var destination by mutableStateOf<String?>(null)
     private var error by mutableStateOf("")
@@ -37,6 +41,7 @@ class ShareActivity : ComponentActivity() {
     }
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         error = if (granted) "" else "Allow local network access to send files."
+        if (granted && discovery == null) search()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +54,7 @@ class ShareActivity : ComponentActivity() {
         }
         setContent {
             val upload by uploadState.collectAsState()
+            val question by outgoingPrompt.collectAsState()
             val own = upload.takeIf { it.id == batch }
             val names by produceState(emptyList<String>(), files) {
                 value = withContext(Dispatchers.IO) {
@@ -56,16 +62,35 @@ class ShareActivity : ComponentActivity() {
                 }
             }
             MaterialTheme(colorScheme = xferColors) {
+                if (own?.running == true) question?.let { ConfirmPhone(it) }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Send files to Mac", style = MaterialTheme.typography.headlineSmall)
+                    Text("Send files", style = MaterialTheme.typography.headlineSmall)
                     if (files.isNotEmpty()) Text("${files.size} selected")
                     names.forEach { Text(it) }
                     OutlinedButton(enabled = !upload.running, onClick = { picker.launch(arrayOf("*/*")) }) {
                         Text("Choose files")
                     }
+                    Text("Nearby phones", style = MaterialTheme.typography.titleMedium)
+                    if (Build.VERSION.SDK_INT >= 37 && !hasNetworkPermission) {
+                        OutlinedButton(onClick = { permission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK) }) {
+                            Text("Allow nearby search")
+                        }
+                    } else if (phones.isEmpty() && !upload.running) {
+                        Text(nearbyError.ifEmpty { "Open Receive from phone on the other phone using the same Wi-Fi." })
+                        TextButton(onClick = ::search) { Text("Search again") }
+                    }
+                    phones.forEach { phone ->
+                        val key = "phone-" + phone.endpoint.pin
+                        Row {
+                            RadioButton(selected = destination == key, enabled = !upload.running,
+                                onClick = { destination = key })
+                            Text(phone.name, Modifier.padding(top = 12.dp))
+                        }
+                    }
+                    Text("Macs", style = MaterialTheme.typography.titleMedium)
                     if (macs.isEmpty()) {
-                        Text("Pair with a Mac before sending.")
+                        Text("No saved Macs.")
                         Button(onClick = { startActivity(Intent(this@ShareActivity, MainActivity::class.java).putExtra("returnAfterPairing", true)) }) {
                             Text("Open Xfer to pair")
                         }
@@ -85,7 +110,7 @@ class ShareActivity : ComponentActivity() {
                             startService(Intent(this@ShareActivity, UploadService::class.java).setAction(UPLOAD_CANCEL))
                         }) { Text("Cancel transfer") }
                     } else {
-                        Button(enabled = files.isNotEmpty() && macs.any { it.endpoint.pin == destination },
+                        Button(enabled = files.isNotEmpty() && (selectedPhone() != null || macs.any { it.endpoint.pin == destination }),
                             onClick = ::send) { Text("Send") }
                     }
                     if (!error.isBlank()) Text(error)
@@ -99,10 +124,40 @@ class ShareActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.action == null) picker.launch(arrayOf("*/*"))
     }
 
+    private fun selectedPhone() = phones.firstOrNull { "phone-" + it.endpoint.pin == destination }
+
+    private fun networkAllowed() = Build.VERSION.SDK_INT < 37 ||
+        checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+
+    private fun search() {
+        discovery?.stop()
+        nearbyError = ""
+        hasNetworkPermission = networkAllowed()
+        if (hasNetworkPermission) {
+            discovery = PhoneDiscovery(this) { results, message ->
+                phones = results
+                nearbyError = message
+            }.also { it.start() }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        search()
+    }
+
+    override fun onStop() {
+        discovery?.stop()
+        discovery = null
+        phones = emptyList()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        if (networkAllowed() != hasNetworkPermission) search()
         macs = pairings.all()
-        if (macs.none { it.endpoint.pin == destination }) {
+        if (destination?.startsWith("phone-") != true && macs.none { it.endpoint.pin == destination }) {
             destination = pairings.last ?: macs.firstOrNull()?.endpoint?.pin
         }
     }
@@ -142,6 +197,8 @@ class ShareActivity : ComponentActivity() {
             return
         }
         val pin = destination ?: return
+        val phone = selectedPhone()
+        if (phone == null && macs.none { it.endpoint.pin == pin }) return
         val clip = ClipData.newUri(contentResolver, "Files to send", files.first())
         files.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
         val id = java.util.UUID.randomUUID().toString()
@@ -149,7 +206,13 @@ class ShareActivity : ComponentActivity() {
             startForegroundService(Intent(this, UploadService::class.java).apply {
                 clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                putExtra("pin", pin)
+                if (phone == null) putExtra("pin", pin) else {
+                    putExtra("phonePin", phone.endpoint.pin)
+                    putExtra("phoneName", phone.name)
+                    putExtra("wifi", phone.network)
+                    putExtra("ip", phone.endpoint.ip.hostAddress)
+                    putExtra("port", phone.endpoint.port)
+                }
                 putExtra("id", id)
             })
             batch = id

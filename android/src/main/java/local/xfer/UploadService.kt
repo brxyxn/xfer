@@ -17,16 +17,19 @@ internal data class UploadState(
     val id: String = "", val running: Boolean = false, val message: String = "",
     val progress: Float? = null, val results: List<String> = emptyList()
 )
+internal val outgoingPrompt = MutableStateFlow<Confirmation?>(null)
 internal val uploadState = MutableStateFlow(UploadState())
 
 class UploadService : Service() {
     @Volatile private var cancelled = false
     @Volatile private var socket: Socket? = null
     private var running = false
+    private lateinit var notification: Notification.Builder
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun cancel() {
         cancelled = true
+        outgoingPrompt.value?.decide(false)
         val connection = socket
         Thread { runCatching { connection?.close() } }.start()
     }
@@ -44,8 +47,14 @@ class UploadService : Service() {
         if (running) return START_NOT_STICKY
         val id = intent?.getStringExtra("id")
         val mac = intent?.getStringExtra("pin")?.let { Pairings(this).get(it) }
+        val phone = intent?.getStringExtra("phonePin")?.let { pin ->
+            val wifi = intent.getParcelableExtra("wifi", Network::class.java) ?: return@let null
+            val endpoint = Pairing.endpoint(intent.getStringExtra("ip")!!, intent.getIntExtra("port", 0), pin)
+            NearbyPhone(intent.getStringExtra("phoneName")!!, endpoint, wifi)
+        }
+        val name = phone?.name ?: mac?.name
         val clip = intent?.clipData
-        if (id == null || mac == null || clip == null || clip.itemCount == 0) {
+        if (id == null || name == null || clip == null || clip.itemCount == 0) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -56,29 +65,36 @@ class UploadService : Service() {
         }
         running = true
         cancelled = false
-        uploadState.value = UploadState(id, true, "Connecting to ${mac.name}…")
+        uploadState.value = UploadState(id, true, "Connecting to $name…")
         val notifications = getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(NotificationChannel("upload", "Sending files", NotificationManager.IMPORTANCE_LOW))
         val cancel = PendingIntent.getService(this, 0, Intent(this, UploadService::class.java).setAction(UPLOAD_CANCEL),
             PendingIntent.FLAG_IMMUTABLE)
         val reopen = PendingIntent.getActivity(this, 1, Intent(this, ShareActivity::class.java).setAction("local.xfer.SHOW_UPLOAD").putExtra("uploadId", id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        startForeground(2, Notification.Builder(this, "upload").setSmallIcon(R.drawable.xfer_mark)
-            .setContentTitle("Sending files to ${mac.name}").setOngoing(true).setContentIntent(reopen)
-            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Cancel", cancel).build()).build())
+        notification = Notification.Builder(this, "upload").setOnlyAlertOnce(true).setSmallIcon(R.drawable.xfer_mark)
+            .setContentTitle("Sending files to $name").setOngoing(true).setContentIntent(reopen)
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Cancel", cancel).build())
+        startForeground(2, notification.build())
         Thread {
             val wake = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Xfer:upload")
             var result = "Transfer finished"
             try {
-                wake.acquire()
-                upload(mac, files.filterNotNull())
+                wake.acquire(6 * 60 * 60 * 1000L)
+                val wire = if (phone != null) connectPhone(phone) else connectMac(checkNotNull(mac))
+                files.filterNotNull().forEach { uri ->
+                    checkActive()
+                    sendFile(wire, uri)
+                }
+                wire.send("done")
             } catch (e: Exception) {
                 Diagnostics.failure("Upload", e)
                 result = if (cancelled) "Transfer cancelled" else when (e) {
+                    is PhoneFailure -> e.message!!
                     is UploadFailure -> e.message ?: "Transfer failed"
                     is SecurityException -> "Check local network and file access."
-                    else -> "Connection interrupted. Check the Mac before sending again."
+                    else -> "Connection interrupted. Check the receiving device before sending again."
                 }
             } finally {
                 runCatching { socket?.close() }
@@ -97,11 +113,22 @@ class UploadService : Service() {
 
     private class UploadFailure(reason: String) : IOException(reason)
 
-    private fun upload(mac: Mac, files: List<Uri>) {
+    private fun connectPhone(phone: NearbyPhone): Wire {
         val manager = getSystemService(ConnectivityManager::class.java)
-        val network = manager.allNetworks.firstOrNull {
-            manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        } ?: throw UploadFailure("Join Wi-Fi and try again.")
+        val endpoint = phone.endpoint
+        if (!manager.directPeer(phone.network, endpoint.ip))
+            throw PhoneFailure("Phone unavailable. Check that both devices are on the same Wi-Fi.")
+        val raw = phone.network.socketFactory.createSocket()
+        socket = raw
+        checkActive()
+        raw.connect(InetSocketAddress(endpoint.ip, endpoint.port), 5000)
+        uploadState.value = uploadState.value.copy(message = "Waiting for both phones to confirm…")
+        return endpoint.socket(raw) {}.confirmPhone(outgoingPrompt)
+    }
+
+    private fun connectMac(mac: Mac): Wire {
+        val manager = getSystemService(ConnectivityManager::class.java)
+        val network = manager.wifiNetwork()
         val wire = try {
             connect(manager, network, mac.endpoint)
         } catch (e: IOException) {
@@ -110,11 +137,7 @@ class UploadService : Service() {
             connect(manager, network, endpoint)
         }
         Pairings(this).rememberUpload(mac.endpoint.pin)
-        files.forEach { uri ->
-            checkActive()
-            sendFile(wire, uri)
-        }
-        wire.send("done")
+        return wire
     }
 
     private fun connect(manager: ConnectivityManager, network: Network, endpoint: Pairing): Wire {
@@ -188,7 +211,7 @@ class UploadService : Service() {
                 wire.send("offer", "name" to name, "size" to size)
                 val response = wire.message()
                 when (response.getString("type")) {
-                    "reject" -> { record(name, response.optString("reason", "Mac declined file")); return }
+                    "reject" -> { record(name, response.optString("reason", "Device declined file")); return }
                     "accept" -> Unit
                     else -> throw IOException("Unexpected reply")
                 }
@@ -196,6 +219,7 @@ class UploadService : Service() {
                 var total = 0L
                 var failed = false
                 var lastUpdate = 0L
+                var lastPercent = -1
                 while (total < size) {
                     checkActive()
                     val count = try { input.read(bytes, 0, minOf(bytes.size.toLong(), size - total).toInt()) }
@@ -208,8 +232,14 @@ class UploadService : Service() {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastUpdate >= 150) {
                         lastUpdate = now
-                        uploadState.value = uploadState.value.copy(message = "Sending $name",
-                            progress = (total.toDouble() / size).toFloat())
+                        val fraction = (total.toDouble() / size).toFloat()
+                        uploadState.value = uploadState.value.copy(message = "Sending $name", progress = fraction)
+                        val percent = (fraction * 100).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            notification.setContentText(name).setProgress(100, percent, false)
+                            getSystemService(NotificationManager::class.java).notify(2, notification.build())
+                        }
                     }
                 }
                 if (!failed) failed = try { input.read() != -1 } catch (_: IOException) { true }
@@ -227,7 +257,7 @@ class UploadService : Service() {
                 record(name, if (result.getBoolean("ok")) "Sent" else result.optString("reason", "Transfer failed"))
             }
         } catch (e: Exception) {
-            if (awaitingResult) record(name, "Delivery unconfirmed. Check the Mac.")
+            if (awaitingResult) record(name, "Delivery unconfirmed. Check the receiving device.")
             else if (!cancelled) record(name, if (offered) "Interrupted" else "Couldn’t read file")
             if (offered || cancelled) throw e
         } finally {
