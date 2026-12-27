@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
             }
             var macs by remember(state.active, selected) { mutableStateOf(pairings.all()) }
             var files by remember { mutableStateOf(emptyList<Download>()) }
-            LaunchedEffect(state.stats.files, state.active, page) {
+            val phone by phoneStatus.collectAsState()
+            LaunchedEffect(state.stats.files, state.active, page, phone.stats.files, phone.active) {
                 files = withContext(Dispatchers.IO) { history() }
             }
             val scan = {
@@ -154,7 +155,10 @@ class MainActivity : ComponentActivity() {
                                 TransferSummary(state, selected?.name)
                                 Button(onClick = {
                                     startActivity(Intent(this@MainActivity, ShareActivity::class.java))
-                                }) { Text("Send files to Mac") }
+                                }) { Text("Send files") }
+                                OutlinedButton(onClick = {
+                                    startActivity(Intent(this@MainActivity, PhoneActivity::class.java))
+                                }) { Text("Receive from phone") }
                                 if (state.active) {
                                     OutlinedButton(onClick = disconnect) {
                                         Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect")

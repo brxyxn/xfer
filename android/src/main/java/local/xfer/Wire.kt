@@ -31,7 +31,7 @@ data class Pairing(val ip: Inet4Address, val port: Int, val pin: String, val tok
 
     fun verify(chain: Array<X509Certificate>) {
         if (chain.isEmpty() || sha().digest(chain[0].encoded).toHexString() != pin)
-            throw CertificateException("Wrong Mac certificate")
+            throw CertificateException("Wrong device certificate")
     }
 
     fun socket(raw: Socket, onPin: (Boolean) -> Unit): SSLSocket {
@@ -117,7 +117,7 @@ class Wire(socket: Socket) {
         if (end.getString("type") == "cancel") return end.optString("reason", "Cancelled")
         require(end.getString("type") == "end")
         return failure ?: if (total == size && digest.digest().toHexString() == end.getString("sha256"))
-            null else "Verification failed. Retry on Mac."
+            null else "Verification failed. Retry on the sending device."
     }
 }
 

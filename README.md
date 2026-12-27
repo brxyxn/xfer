@@ -1,8 +1,8 @@
 # Xfer
 
-Send files between a Mac and Android phones on a trusted local network. Scan a QR code once per phone,
-then choose a phone and drop files into Xfer. Transfers run directly between devices without an
-account, cloud storage or an internet connection.
+Share files directly between two Android phones or between Android and a Mac on the same local
+network. Compare a code on both phones for each batch. To connect a Mac, scan its QR code once per
+phone. Transfers work without accounts, cloud storage or internet access.
 
 **macOS 14+ · Android 14+ · IPv4 LAN**
 
@@ -51,7 +51,21 @@ open it with the package installer. If a previous build uses a different signing
 it clears its saved pairings. Allow camera access for QR scanning, notifications for the disconnect
 control and local network access when requested.
 
-## Pair and send
+## Send between Android phones
+
+1. Install Xfer on both phones and join the same Wi-Fi network. Allow local network access when asked.
+2. On the destination phone, tap **Receive from phone**. Keep this screen open until you confirm.
+3. On the sending phone, tap **Send files** or choose **Share → Xfer** in Photos or Files.
+   Select the destination under **Nearby phones** and tap **Send**.
+4. Compare the six digits on both screens. Tap **Codes match** on both phones within one minute.
+   If the codes differ or the request is unexpected, tap **Decline**.
+
+After confirmation, you can lock either screen. Track progress or cancel in Xfer or through the
+notification. Verified files appear in **Downloads/Xfer** and Xfer’s **Files** tab. Open **Receive
+from phone** again for another batch. If the phone does not appear, check that the Wi-Fi network
+allows multicast and communication between devices, then tap **Search again**.
+
+## Pair and send from Mac
 
 1. Join the same LAN. Open Xfer on the Mac and scan its QR from Android. Keep the code private. Each
    code authorizes one phone, expires after five minutes and can be replaced with **Regenerate
@@ -88,7 +102,7 @@ same LAN. Internet access is unnecessary during use.
 ## Send from Android to Mac
 
 In Photos, Files, or another Android app, select one or more files and choose **Share → Xfer**.
-You can also open Xfer and tap **Send files to Mac**. Review the files, choose a paired Mac, and tap
+You can also open Xfer and tap **Send files**. Review the files, choose a paired Mac, and tap
 **Send**. Keep Xfer running on the destination Mac and both devices on the same LAN.
 
 The Mac saves verified files to **Downloads/Xfer** by default. Use **Settings → Receive folder**
@@ -101,7 +115,7 @@ pairings still work.
 | Directory                      | Contents                                                        |
 |--------------------------------|-----------------------------------------------------------------|
 | [macos](macos/)                | SwiftUI sender, device management and network listener          |
-| [android](android/)            | Kotlin and Jetpack Compose receiver, discovery and file storage |
+| [android](android/)            | Kotlin and Jetpack Compose sender, receiver and discovery |
 | [protocol](protocol/README.md) | Wire format, pairing, test fixtures and diagnostic scripts      |
 
 See [Testing and troubleshooting](docs/testing.md) for the automated suite, two-phone checklist and
