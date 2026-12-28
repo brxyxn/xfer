@@ -98,8 +98,15 @@ struct TransferRow: View {
   var body: some View {
     HStack(spacing: 10) {
       Image(systemName: "paperclip").foregroundStyle(.secondary)
-      Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-        .help(item.url.lastPathComponent)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(item.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+          .help(item.url.lastPathComponent)
+        if let recipient = item.recipient {
+          Text("To \(recipient)").font(.caption).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+            .help("\(recipient) · \(device.id.prefix(6))")
+        }
+      }
       Spacer(minLength: 0)
       switch item.state {
       case .queued, .sending:
