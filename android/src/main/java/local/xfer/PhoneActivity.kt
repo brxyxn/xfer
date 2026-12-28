@@ -67,7 +67,7 @@ class PhoneActivity : ComponentActivity() {
             val question by incomingPrompt.collectAsState()
             MaterialTheme(colorScheme = xferColors) {
                 Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text("Receive from phone", style = MaterialTheme.typography.headlineSmall)
                         Text(state.text)

@@ -53,6 +53,7 @@ final class Phone: DeviceConnection {
     while replacement.messages.count < 3 || second.messages.count < 3 { await Task.yield() }
     precondition(first.data.isEmpty && second.data == bytes && replacement.data == bytes)
     precondition(resumed.progress == 1 && resumed.state == .verifying && retry.state == .queued)
+    b.peer = "Work Pixel"
     second.channel.continuation.yield(["type": "result", "ok": true])
     while second.messages.count < 4 { await Task.yield() }
     precondition(
@@ -61,6 +62,8 @@ final class Phone: DeviceConnection {
     second.channel.continuation.yield(["type": "reject", "reason": "Full"])
     while b.transfers[2].state == .sending { await Task.yield() }
     precondition(b.transfers[2].state == .failed("Full"))
+    b.peer = "Renamed Pixel"
+    precondition(b.transfers[0].recipient == "Work Pixel" && b.transfers[2].recipient == nil)
     replacement.channel.continuation.yield(["type": "result", "ok": true])
     while replacement.messages.count < 4 { await Task.yield() }
     a.cancel(retry)
@@ -70,6 +73,7 @@ final class Phone: DeviceConnection {
     replacement.channel.continuation.yield(["type": "result", "ok": false])
     while retry.state != .cancelled { await Task.yield() }
     precondition(a.online && b.online && resumed.state == .sent)
+    precondition(resumed.recipient == "Pixel" && retry.recipient == nil)
     try await checkUploads(a)
     a.reset()
     b.reset()

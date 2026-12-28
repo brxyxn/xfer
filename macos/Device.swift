@@ -10,6 +10,7 @@ import SwiftUI
   }
   let id = UUID()
   let url: URL
+  fileprivate(set) var recipient: String?
   @Published fileprivate(set) var state = State.queued
   @Published fileprivate(set) var progress = 0.0
   @Published fileprivate(set) var rate = ""
@@ -84,6 +85,7 @@ import SwiftUI
         let result = try await w.message()
         guard current === w, result["type"] as? String == "result" else { throw Failure.framing }
         if result["ok"] as? Bool == true {
+          active.recipient = peer
           finish(.sent)
         } else {
           finish(.failed(result["reason"] as? String ?? "Transfer failed"))
