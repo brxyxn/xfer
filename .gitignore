@@ -33,3 +33,7 @@ signing.properties
 *.dmg
 *.pcap
 *.pcapng
+
+# .NET build output
+bin/
+obj/

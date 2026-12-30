@@ -1,0 +1,210 @@
+<Window x:Class="Xfer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Xfer"
+        Title="Xfer" Icon="Assets/Xfer.ico" Width="620" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Charcoal}">
+  <Window.Resources>
+    <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinWidth" Value="34" />
+    </Style>
+  </Window.Resources>
+  <StackPanel Margin="20">
+    <Grid Margin="0,0,0,18">
+      <TextBlock x:Name="Heading" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="CloseCode" Style="{StaticResource Glyph}" Content="&#xE73E;" ToolTip="Close code"
+                AutomationProperties.Name="Close code" Click="OnCloseCode" />
+        <Button x:Name="OpenSettings" Style="{StaticResource Glyph}" Content="&#xE713;" ToolTip="Settings"
+                AutomationProperties.Name="Settings" Click="OnSettings" />
+      </StackPanel>
+    </Grid>
+
+    <StackPanel x:Name="PairView" HorizontalAlignment="Center">
+      <TextBlock Text="Scan in Xfer on the same Wi-Fi" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+      <Border Background="White" CornerRadius="14" Padding="16" Margin="0,16" HorizontalAlignment="Center">
+        <Image x:Name="Qr" Width="224" Height="224" RenderOptions.BitmapScalingMode="NearestNeighbor"
+               AutomationProperties.Name="Pairing QR code" />
+      </Border>
+      <TextBlock Text="One device per code · Refreshes every 5 minutes" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+      <Button Content="Regenerate code" Margin="0,16,0,0" HorizontalAlignment="Center" Click="OnRegenerate" />
+    </StackPanel>
+
+    <StackPanel x:Name="SendView">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16">
+        <ComboBox x:Name="Picker" MinWidth="220" MaxWidth="380" ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}"
+                  AutomationProperties.Name="Selected device">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type local:Device}">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="7" Height="7" Margin="0,1,8,0" VerticalAlignment="Center">
+                  <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                      <Setter Property="Fill" Value="{StaticResource Muted}" />
+                      <Setter Property="ToolTip" Value="Offline" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Online}" Value="True">
+                          <Setter Property="Fill" Value="#32D74B" />
+                          <Setter Property="ToolTip" Value="Connected" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Text="{Binding Peer}" MaxWidth="240" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ShortId}" Foreground="{StaticResource Muted}" Margin="8,0,0,0" />
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Style="{StaticResource Glyph}" Content="&#xE712;" Margin="8,0,0,0" ToolTip="Manage this device"
+                AutomationProperties.Name="Manage this device" Click="OnManage" />
+        <Button Style="{StaticResource Glyph}" Content="&#xE710;" Margin="8,0,0,0" ToolTip="Add device"
+                AutomationProperties.Name="Add device" Click="OnRegenerate" />
+      </StackPanel>
+
+      <StackPanel x:Name="DevicePanel" DataContext="{Binding Selected}">
+        <TextBlock Text="{Binding Received}" FontSize="12" Margin="0,0,0,10" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <Expander Header="Recent uploads" Margin="0,0,0,12">
+          <Expander.Style>
+            <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ReceiveResults.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Expander.Style>
+          <ItemsControl ItemsSource="{Binding ReceiveResults}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" FontSize="12" Margin="0,2" TextWrapping="Wrap" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Expander>
+
+        <Grid x:Name="DropZone" Height="210" Background="#05FFFFFF" AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
+          <Rectangle x:Name="DropEdge" RadiusX="13" RadiusY="13" Stroke="#2EFFFFFF" StrokeDashArray="6 5" />
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers><DataTrigger Binding="{Binding Online}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="36" Opacity="0.4" HorizontalAlignment="Center" />
+            <TextBlock x:Name="DropTitle" Text="Drag and drop files to send" FontWeight="SemiBold" FontSize="15" Margin="0,14,0,6" HorizontalAlignment="Center" />
+            <TextBlock Text="Files send automatically" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+            <Button Content="Select files" Margin="0,14,0,0" HorizontalAlignment="Center" Click="OnSelect" />
+          </StackPanel>
+          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Style.Triggers><DataTrigger Binding="{Binding Online}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Text="&#xEB5E;" FontFamily="Segoe Fluent Icons" FontSize="36" Opacity="0.4" HorizontalAlignment="Center" />
+            <TextBlock FontWeight="SemiBold" FontSize="15" Margin="0,14,0,6" HorizontalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="{Binding Note}" />
+                  <Style.Triggers><DataTrigger Binding="{Binding Note}" Value=""><Setter Property="Text" Value="Device offline" /></DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Foreground="{StaticResource Muted}" HorizontalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Text" Value="Open Xfer on your phone to reconnect." />
+                  <Style.Triggers><DataTrigger Binding="{Binding Paused}" Value="True"><Setter Property="Text" Value="Tap Connect in Xfer on your phone." /></DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </Grid>
+
+        <ScrollViewer MaxHeight="244" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0">
+          <ScrollViewer.Style>
+            <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+              <Style.Triggers><DataTrigger Binding="{Binding Transfers.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+            </Style>
+          </ScrollViewer.Style>
+          <ItemsControl ItemsSource="{Binding Transfers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type local:Transfer}">
+                <Border BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10" Height="54" Padding="12,0" Margin="0,0,0,7">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE711;" Margin="6,0,0,0" ToolTip="Dismiss"
+                            AutomationProperties.Name="Dismiss" Click="OnDismiss" Visibility="{Binding Finished, Converter={StaticResource Visible}}" />
+                    <Button DockPanel.Dock="Right" Content="Retry" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnRetry"
+                            IsEnabled="{Binding DataContext.Online, ElementName=DevicePanel}"
+                            Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" />
+                    <Button DockPanel.Dock="Right" Content="Cancel" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnCancel"
+                            Visibility="{Binding CanCancel, Converter={StaticResource Visible}}" />
+                    <StackPanel DockPanel.Dock="Right" Width="150" VerticalAlignment="Center" Margin="10,0,0,0">
+                      <TextBlock FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{Binding Label}" />
+                            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                            <Style.Triggers>
+                              <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                  <Condition Binding="{Binding State}" Value="Sending" />
+                                  <Condition Binding="{Binding HasRate}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Text" Value="{Binding Rate}" />
+                              </MultiDataTrigger>
+                              <DataTrigger Binding="{Binding State}" Value="Sent"><Setter Property="Foreground" Value="#32D74B" /></DataTrigger>
+                              <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#FF6961" /></DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <ProgressBar Maximum="1" Value="{Binding Progress, Mode=OneWay}" Margin="0,5,0,0">
+                        <ProgressBar.Style>
+                          <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers><DataTrigger Binding="{Binding State}" Value="Sending"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                          </Style>
+                        </ProgressBar.Style>
+                      </ProgressBar>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                      <TextBlock Text="{Binding Recipient, StringFormat=To {0}}" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Style.Triggers><DataTrigger Binding="{Binding Recipient}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </StackPanel>
+
+    <StackPanel x:Name="NoteView" HorizontalAlignment="Center" Margin="0,16,0,0">
+      <TextBlock Text="{Binding Note}" TextWrapping="Wrap" HorizontalAlignment="Center" />
+      <Button Content="Retry connection" Margin="0,12,0,0" HorizontalAlignment="Center" Click="OnRetryConnection" />
+    </StackPanel>
+
+    <Expander Header="Connection diagnostics" Margin="0,16,0,0" DataContext="{Binding Diagnostics}"
+              Visibility="{Binding Enabled, Converter={StaticResource Visible}}">
+      <StackPanel>
+        <TextBox Text="{Binding Newest, Mode=OneWay}" IsReadOnly="True" Height="108" FontFamily="Consolas" FontSize="12"
+                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Diagnostics" />
+        <Button Content="Copy diagnostics" Margin="0,8,0,0" Click="OnCopy" />
+      </StackPanel>
+    </Expander>
+  </StackPanel>
+</Window>

@@ -20,6 +20,22 @@ If you use the embedded Kotlin compiler instead of the CLI, set `KOTLIN_COMPILER
 
 The test sends generated Swift frames over a pipe into the Kotlin decoder with a 32 MiB heap. It tests independent transfer sessions with simulated phones, reconnection during transfer, persistent identity, signed challenges and replay rejection. It also checks QR decoding, certificate and token handling, empty and Unicode files, sequential frames, cancellation, incorrect hashes, a stream over 4 GiB and a frame exceeding the limit. See [the wire format](../protocol/README.md).
 
+## Windows tests
+
+On Windows 11 with the .NET 11 SDK, run
+
+```powershell
+dotnet run --project windows/Tests -c Release -- --large
+```
+
+This runs the app's networking code over TLS on loopback against a simulated phone. It covers
+identity, pairing, replay rejection, the queue, cancellation, reconnection, uploads and unsafe file
+names. `--large` adds a file over 4 GiB and needs that much free space in the temporary folder.
+
+On a real network, repeat the checklists below with a PC in place of the Mac. Also check that the
+address in Xfer's diagnostics belongs to your LAN adapter, that a phone reconnects after Xfer
+restarts on a new port, and that sharing works with the window closed.
+
 ## Device acceptance checklist
 
 These checks still require a Mac and two Android devices. Run with the router's internet uplink disconnected.
