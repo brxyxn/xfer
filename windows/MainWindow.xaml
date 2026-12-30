@@ -4,7 +4,12 @@
         WindowStartupLocation="CenterScreen" Background="{StaticResource Charcoal}">
   <Window.Resources>
     <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+      <!-- Setting the font on the button itself would leak into its menu and tooltip. -->
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate><TextBlock Text="{Binding}" FontFamily="Segoe Fluent Icons" /></DataTemplate>
+        </Setter.Value>
+      </Setter>
       <Setter Property="Padding" Value="8" />
       <Setter Property="Height" Value="34" />
       <Setter Property="MinWidth" Value="34" />
