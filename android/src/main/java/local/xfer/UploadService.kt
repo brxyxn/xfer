@@ -146,7 +146,7 @@ class UploadService : Service() {
             !it.hasGateway() && it.destination.address is Inet4Address && it.matches(endpoint.ip)
         }
         if (!direct || endpoint.ip.isLoopbackAddress || endpoint.ip.isAnyLocalAddress || endpoint.ip.isMulticastAddress)
-            throw IOException("Mac is outside the direct Wi-Fi route")
+            throw IOException("Computer is outside the direct Wi-Fi route")
         val raw = network.socketFactory.createSocket()
         socket = raw
         try {
@@ -158,11 +158,11 @@ class UploadService : Service() {
             val reply = Pairings(this).authenticate(wire, endpoint, false, upload = true)
             when (reply.getString("type")) {
                 "uploadReady" -> Unit
-                "unsupported" -> throw UploadFailure("Update Xfer on the Mac to receive files.")
-                "forgotten" -> throw UploadFailure("The Mac forgot this phone. Pair again.")
-                "paused" -> throw UploadFailure("The Mac disconnected this phone. Reconnect from Macs in Xfer.")
-                "busy" -> throw UploadFailure("The Mac already has an upload from this phone.")
-                else -> throw UploadFailure(reply.optString("reason", "The Mac could not accept the transfer."))
+                "unsupported" -> throw UploadFailure("Update Xfer on the computer to receive files.")
+                "forgotten" -> throw UploadFailure("The computer forgot this phone. Pair again.")
+                "paused" -> throw UploadFailure("The computer disconnected this phone. Reconnect from Computers in Xfer.")
+                "busy" -> throw UploadFailure("The computer already has an upload from this phone.")
+                else -> throw UploadFailure(reply.optString("reason", "The computer could not accept the transfer."))
             }
             tls.soTimeout = 45000
             return wire

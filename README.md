@@ -1,17 +1,17 @@
 # Xfer
 
-Share files directly between two Android phones or between Android and a Mac on the same local
-network. Compare a code on both phones for each batch. To connect a Mac, scan its QR code once per
-phone. Transfers work without accounts, cloud storage or internet access.
+Share files directly between two Android phones or between Android and a Mac or Windows PC on the
+same local network. Compare a code on both phones for each batch. To connect a computer, scan its QR
+code once per phone. Transfers work without accounts, cloud storage or internet access.
 
-**macOS 14+ · Android 14+ · IPv4 LAN**
+**macOS 14+ · Windows 11 · Android 14+ · IPv4 LAN**
 
 - Send to multiple phones in parallel, one file per phone at a time.
 - Reconnect using the last address or discover a changed port over Bonjour.
 - Transfer over TLS 1.3 with certificate pinning and verify each file with SHA-256 before it appears
   in **Downloads/Xfer**.
 
-> Connected phones automatically accept files from their paired Mac. Only pair Macs you trust and
+> Connected phones automatically accept files from their paired computer. Only pair computers you trust and
 > keep pairing codes private.
 
 ## Build and install
@@ -19,7 +19,7 @@ phone. Transfers work without accounts, cloud storage or internet access.
 See [Releasing Xfer](docs/releases.md) for pull request checks, signing setup and tag-driven GitHub
 Releases.
 
-This repository contains source code. Build both apps from the same checkout. If upgrading from
+This repository contains source code. Build the apps you need from the same checkout. If upgrading from
 version 1, update both apps and pair again. Run the commands below from the repository root.
 
 ### Mac app
@@ -33,6 +33,24 @@ open build/Xfer.app
 
 The script builds for the current Mac’s architecture and signs the app locally. You can copy it to
 Applications. Allow local network access and incoming connections when prompted.
+
+### Windows app
+
+Install the .NET 11 SDK, then run
+
+```powershell
+dotnet publish windows -c Release -o build/windows
+build/windows/Xfer.exe
+```
+
+This produces one x64 executable that runs without an installed .NET runtime. Windows 11 is required
+because Windows 10 has no supported TLS 1.3. The app is unsigned, so SmartScreen may ask for
+confirmation.
+
+Windows asks for firewall access on first launch. Allow the network type you are using. Home
+networks are often marked **Public**, and allowing only private networks then blocks your phone. If
+you dismissed the prompt, open **Windows Security → Firewall & network protection → Allow an app
+through firewall** and enable Xfer. Moving the executable to another folder prompts again.
 
 ### Android app
 
@@ -76,7 +94,7 @@ allows multicast and communication between devices, then tap **Search again**.
    order. Switch phones to start another queue in parallel. The **Files** tab lists up to 50 recent
    files in **Downloads/Xfer**. Tap a file to open it in a compatible app. If no viewer is
    installed, Xfer offers the Android share sheet.
-4. On Android, open **Macs → Add Mac** and scan another Mac’s code. Tap **Switch** to change the
+4. On Android, open **Computers → Add computer** and scan another Mac’s code. Tap **Switch** to change the
    active Mac or **Connect** when offline. Only one Mac can send to this phone at a time. Finish the
    current transfer before switching. On a fresh launch Android tries the last Mac. The foreground
    receiver retries brief outages, waits up to 30 seconds for Wi-Fi and falls back to **Connect** or
@@ -99,6 +117,17 @@ Use a shared subnet without guest or client isolation. Xfer uses a directly conn
 Android. On Macs with several active connections, check that the selected interface belongs to the
 same LAN. Internet access is unnecessary during use.
 
+## Use with a Windows PC
+
+Windows works like the Mac app. Scan the QR from **Computers → Add computer** on Android, then drop
+files on the window or click **Select files**. Use **…** beside the device name to rename,
+disconnect or forget it, and **+** to pair another phone. Files shared from Android arrive in
+**Downloads\Xfer** unless you choose another folder in **Settings**.
+
+Closing the window keeps Xfer running in the notification area so phones can still connect. Choose
+**Quit Xfer** from its icon to stop. Xfer picks the Wi-Fi or Ethernet adapter with a router and
+ignores WSL, Hyper-V and VPN adapters. Computers send to and receive from phones only, not each other.
+
 ## Send from Android to Mac
 
 In Photos, Files, or another Android app, select one or more files and choose **Share → Xfer**.
@@ -115,6 +144,7 @@ pairings still work.
 | Directory                      | Contents                                                        |
 |--------------------------------|-----------------------------------------------------------------|
 | [macos](macos/)                | SwiftUI sender, device management and network listener          |
+| [windows](windows/)            | WPF sender, device management, network listener and tests        |
 | [android](android/)            | Kotlin and Jetpack Compose sender, receiver and discovery |
 | [protocol](protocol/README.md) | Wire format, pairing, test fixtures and diagnostic scripts      |
 

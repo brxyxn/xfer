@@ -88,9 +88,9 @@ class ShareActivity : ComponentActivity() {
                             Text(phone.name, Modifier.padding(top = 12.dp))
                         }
                     }
-                    Text("Macs", style = MaterialTheme.typography.titleMedium)
+                    Text("Computers", style = MaterialTheme.typography.titleMedium)
                     if (macs.isEmpty()) {
-                        Text("No saved Macs.")
+                        Text("No saved computers.")
                         Button(onClick = { startActivity(Intent(this@ShareActivity, MainActivity::class.java).putExtra("returnAfterPairing", true)) }) {
                             Text("Open Xfer to pair")
                         }

@@ -61,11 +61,11 @@ class Receiver : Service() {
             begin(intent)
         } else if (intent.hasExtra("code") || intent.getBooleanExtra("manual", false)) {
             if (status.value.incoming != null) {
-                android.widget.Toast.makeText(this, "Finish the transfer before switching Macs.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "Finish the transfer before switching computers.", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 // Wait for the old socket and network callback to be released before switching.
                 nextConnection = intent
-                stop("Switching Macs")
+                stop("Switching computers")
             }
         }
         return START_NOT_STICKY
@@ -87,7 +87,7 @@ class Receiver : Service() {
             .setOngoing(true).addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Disconnect", disconnect).build()).build())
         status.value = Status("Connecting…", true)
         Thread {
-            var failure = "Mac unavailable. Retry or scan a new code."
+            var failure = "Computer unavailable. Retry or scan a new code."
             try {
                 val code = intent.getStringExtra("code")
                 val pair = if (code != null) Pairing.parse(code)
@@ -138,7 +138,7 @@ class Receiver : Service() {
                 val network = available ?: throw Refused("Join Wi-Fi, then retry.")
                 wifi = network
                 val pair = if (!find) saved else {
-                    status.value = Status("Looking for your Mac…", true, stats)
+                    status.value = Status("Looking for your computer…", true, stats)
                     Diagnostics.add("Wi-Fi discovery")
                     discover(this, network, saved) { stopped != null } ?: error("No service")
                 }
@@ -172,7 +172,7 @@ class Receiver : Service() {
     }
 
     private fun connect(network: Network, pair: Pairing, manual: Boolean, paired: (Pairing, String) -> Unit) {
-        Diagnostics.add("Mac ${pair.ip.hostAddress}:${pair.port} · pin ${pair.pin.take(12)}")
+        Diagnostics.add("Computer ${pair.ip.hostAddress}:${pair.port} · pin ${pair.pin.take(12)}")
         val direct = checkNotNull(networks.getLinkProperties(network)).routes.filter {
             !it.hasGateway() && it.destination.address is java.net.Inet4Address
         }
@@ -194,8 +194,8 @@ class Receiver : Service() {
             val response = Pairings(this).authenticate(wire, pair, manual)
             when (response.getString("type")) {
                 "paired" -> paired(pair, response.getString("mac"))
-                "paused" -> throw Refused("Disconnected by Mac. Tap Connect to resume.")
-                "forgotten" -> throw Refused("Mac no longer recognizes this phone. Scan a new code.")
+                "paused" -> throw Refused("Disconnected by computer. Tap Connect to resume.")
+                "forgotten" -> throw Refused("Computer no longer recognizes this phone. Scan a new code.")
                 else -> throw Refused("Code expired. Scan a new code.")
             }
             Diagnostics.add("Paired")

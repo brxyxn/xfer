@@ -38,7 +38,7 @@ val xferColors = darkColorScheme(primary = blue, onPrimary = Color(0xff102336),
 
 enum class Page(val title: String, val label: String, val icon: String) {
     Transfer("File transfer", "Transfer", "M3 7H21L16 2M21 17H3L8 22"),
-    Macs("My Macs", "Macs", "M4 16V5H20V16ZM2 19H22"),
+    Macs("My computers", "Computers", "M4 16V5H20V16ZM2 19H22"),
     Files("Downloads / Xfer", "Files", "M2 19V5Q2 4 3 4H9L12 7H21Q22 7 22 8V19Q22 20 21 20H3Q2 20 2 19Z"),
     Settings("Settings", "Settings", "M3 7H6M12 7H21M3 17H12M18 17H21M6 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
 }
@@ -113,12 +113,12 @@ fun TransferSummary(state: Status, mac: String?) {
         }
         Column(Modifier.offset(y = 67.dp).background(ink, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp)
             .widthIn(max = 180.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (file != null) "Receiving from" else if (mac != null) "Mac" else "Xfer", color = muted, fontSize = 12.sp)
+            Text(if (file != null) "Receiving from" else if (mac != null) "Computer" else "Xfer", color = muted, fontSize = 12.sp)
             Text(mac ?: if (state.active) "Connecting…" else "Local transfers", fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    Text(if (!state.active && state.text == "Ready to pair") "Join the same Wi-Fi to share files with a phone or Mac."
+    Text(if (!state.active && state.text == "Ready to pair") "Join the same Wi-Fi to share files with a phone or computer."
         else state.text, color = muted, fontSize = 14.sp, textAlign = TextAlign.Center)
     if (state.active) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

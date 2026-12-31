@@ -45,6 +45,43 @@ jobs:
           path: build/Xfer-macOS.zip
           if-no-files-found: error
 
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '11.0.x'
+      - name: Test pairing and transfers
+        run: dotnet run --project windows/Tests -c Release -- --large
+      - name: Build Windows app
+        shell: bash
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=("-p:Version=${GITHUB_REF_NAME#v}")
+          fi
+          dotnet publish windows/Xfer.csproj -c Release -o build/windows "${args[@]}"
+      - name: Launch the packaged app
+        run: |
+          $app = Start-Process build/windows/Xfer.exe -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw "Xfer exited with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+      - name: Archive the executable
+        if: github.ref_type == 'tag'
+        run: Compress-Archive build/windows/Xfer.exe build/Xfer-Windows.zip
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: windows
+          path: build/Xfer-Windows.zip
+          if-no-files-found: error
+
   android:
     name: Android
     runs-on: ubuntu-24.04

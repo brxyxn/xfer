@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = xferColors) {
                 Scaffold(
                     topBar = {
-                        Header(if (scanning) "Scan Mac code" else page.title,
+                        Header(if (scanning) "Scan computer code" else page.title,
                             back = when {
                                 scanning -> ({ scanning = false })
                                 page != Page.Transfer -> ({ page = Page.Transfer })
@@ -125,15 +125,15 @@ class MainActivity : ComponentActivity() {
                         .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         if (scanning) {
-                            Text("Center the code from Xfer on your Mac")
+                            Text("Center the code from Xfer on your computer")
                             AndroidView(factory = { preview { page = Page.Transfer } }, modifier = Modifier.widthIn(max = 420.dp)
                                 .fillMaxWidth().aspectRatio(0.75f))
                         } else when (page) {
                             Page.Settings -> SettingsPage(enabled) { Diagnostics.setEnabled(this@MainActivity, it) }
                             Page.Macs -> {
-                                Text(if (state.incoming != null) "Finish the transfer before switching Macs."
-                                    else "Save multiple Macs and receive from one at a time.")
-                                Button(onClick = scan, enabled = state.incoming == null) { Text("+  Add Mac") }
+                                Text(if (state.incoming != null) "Finish the transfer before switching computers."
+                                    else "Save multiple computers and receive from one at a time.")
+                                Button(onClick = scan, enabled = state.incoming == null) { Text("+  Add computer") }
                                 if (state.active) {
                                     Text(state.text)
                                     OutlinedButton(onClick = disconnect) {
@@ -164,9 +164,9 @@ class MainActivity : ComponentActivity() {
                                         Text(if (state.incoming == null) "Disconnect" else "Cancel and disconnect")
                                     }
                                 } else if (macs.isEmpty()) {
-                                    Button(onClick = scan) { Text("Scan Mac code") }
+                                    Button(onClick = scan) { Text("Scan computer code") }
                                 } else {
-                                    Button(onClick = { page = Page.Macs }) { Text("Choose or add a Mac") }
+                                    Button(onClick = { page = Page.Macs }) { Text("Choose or add a computer") }
                                 }
                                 FileSection(state.incoming, files.take(5), { page = Page.Files }, ::openFile)
                                 val trace by Diagnostics.lines.collectAsState()
@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
                         scanning = false
                         if (runCatching { Pairing.parse(text) }.isFailure) {
                             Diagnostics.add("Invalid QR format")
-                            showError("Scan the current Xfer code on your Mac.")
+                            showError("Scan the current Xfer code on your computer.")
                             return@setPreviewCallback
                         }
                         Diagnostics.add("QR decoded · starting receiver")

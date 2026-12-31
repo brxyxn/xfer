@@ -66,12 +66,15 @@ jobs:
           name: macos
       - uses: actions/download-artifact@v8
         with:
+          name: windows
+      - uses: actions/download-artifact@v8
+        with:
           name: android
       - name: Publish verified downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum Xfer-macOS.zip Xfer-Android.apk > SHA256SUMS
+          sha256sum Xfer-macOS.zip Xfer-Windows.zip Xfer-Android.apk > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes --title "Xfer $GITHUB_REF_NAME" \
-            Xfer-macOS.zip Xfer-Android.apk SHA256SUMS
+            Xfer-macOS.zip Xfer-Windows.zip Xfer-Android.apk SHA256SUMS
