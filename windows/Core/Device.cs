@@ -68,6 +68,7 @@ public sealed class Device(string id, string name) : Observable
     public bool Receiving { get => receiving; internal set => Set(ref receiving, value); }
     public bool Paused { get => paused; set => Set(ref paused, value); }
     public bool Online { get => online; private set => Set(ref online, value); }
+    internal bool Idle => Online && active == null;
     public ObservableCollection<Transfer> Transfers { get; } = [];
     public ObservableCollection<string> ReceiveResults { get; } = [];
 

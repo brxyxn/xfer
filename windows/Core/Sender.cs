@@ -77,6 +77,20 @@ public sealed class Sender : Observable, IDisposable
         Save();
     }
 
+    /// <summary>Changes the name phones show for this PC. An empty name restores the Windows name.</summary>
+    public void SetDeviceName(string name)
+    {
+        name = Clean(name);
+        var next = name == "" ? null : name;
+        if (next == Settings.DeviceName) return;
+        Settings.DeviceName = next;
+        Settings.Save();
+        // Phones learn the name when they connect and reconnect by themselves after a drop.
+        // One with a transfer in progress gets it on its next connection instead.
+        foreach (var device in Devices)
+            if (device.Idle) device.Reset();
+    }
+
     private static string Clean(string name) => (name.Length > 60 ? name[..60] : name).Trim();
 
     public void Forget(Device device)
@@ -255,7 +269,7 @@ public sealed class Sender : Observable, IDisposable
             }
             Diagnostics.Add($"{wire.Label} · authorized");
             if (selected == null || type == "pair") Selected = device;
-            await device.Connect(wire, Environment.MachineName);
+            await device.Connect(wire, Settings.DeviceName ?? Environment.MachineName);
         }
         catch (Exception e)
         {

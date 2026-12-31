@@ -205,6 +205,22 @@ static class Program
         Check(reply.Text("type") == "paused", "paused upload");
         (var manual, reply) = await Phone.Open(code, phone.Key, "resume", manual: true);
         Check(reply.Text("type") == "paired", "manual resume");
+
+        // A new name drops the idle phone, which learns it by reconnecting. Clearing it restores the default.
+        sender.SetDeviceName("  Office PC ");
+        Check(await manual.Closed() && !device.Online && !device.Paused, "name change reconnects");
+        Check(Settings.Load(Path.Combine(root, "sending")).DeviceName == "Office PC", "saved device name");
+        (var named, reply) = await Phone.Open(code, phone.Key, "resume");
+        Check(reply.Text("type") == "paired" && reply.Text("mac") == "Office PC", "custom device name");
+        await Until(() => device.Online, "renamed online");
+        device.Enqueue([file]);
+        Check((await named.Message()).Text("type") == "offer", "offer before rename");
+        sender.SetDeviceName(" ");
+        Check(device.Online && settings.DeviceName == null, "a busy phone stays connected");
+        (manual, reply) = await Phone.Open(code, phone.Key, "resume");
+        Check(reply.Text("mac") == Environment.MachineName, "default device name");
+        await Until(() => device.Online, "default online");
+
         sender.Rename(device, "  Work Pixel ");
         Check(Settings.Load(Path.Combine(root, "sending")).Phones[device.Id] == "Work Pixel", "rename");
         sender.Forget(device);
