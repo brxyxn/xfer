@@ -36,6 +36,10 @@ func localNetwork(_ path: NWPath) -> LAN? {
   @Published var devices = [Device]()
   @Published var note = ""
   let receiveFolder = ReceiveFolder()
+  static var defaultName: String { Host.current().localizedName ?? "Mac" }
+  /// The name phones show for this Mac. Empty means the system name.
+  @Published private(set) var deviceName =
+    UserDefaults.standard.string(forKey: "deviceName") ?? ""
   private var uploads = [String: Wire]()
   private var keys: Credentials?
   private var refresh: Task<Void, Never>?
@@ -77,6 +81,16 @@ func localNetwork(_ path: NWPath) -> LAN? {
   func save() {
     UserDefaults.standard.set(
       Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0.peer) }), forKey: "phones")
+  }
+
+  func setDeviceName(_ name: String) {
+    let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+    guard name != deviceName else { return }
+    deviceName = name
+    UserDefaults.standard.set(name, forKey: "deviceName")
+    // Phones learn the name when they connect and reconnect by themselves after a drop.
+    // One with a transfer in progress gets it on its next connection instead.
+    for device in devices where device.online && device.active == nil { device.reset() }
   }
 
   func forget(_ device: Device) {
@@ -265,7 +279,7 @@ func localNetwork(_ path: NWPath) -> LAN? {
       }
       diagnostics.add("\(w.label) · authorized")
       if selectedID == nil || hello["type"] as? String == "pair" { selectedID = id }
-      try await device.connect(w, mac: Host.current().localizedName ?? "Mac")
+      try await device.connect(w, mac: deviceName.isEmpty ? Self.defaultName : deviceName)
     } catch {
       diagnostics.add("\(w.label) · \(Diagnostics.describe(error))")
     }

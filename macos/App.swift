@@ -69,6 +69,7 @@ struct Preferences: View {
   @ObservedObject var sender: Sender
   var body: some View {
     Form {
+      DeviceNameSettings(sender: sender)
       ReceiveFolderSettings(folder: sender.receiveFolder)
       Section {
         Toggle(
@@ -84,7 +85,33 @@ struct Preferences: View {
         .fixedSize(horizontal: false, vertical: true)
       }
     }.formStyle(.grouped).scrollContentBackground(.hidden)
-      .frame(width: 420, height: 300).background(charcoal).preferredColorScheme(.dark)
+      .frame(width: 420, height: 420).background(charcoal).preferredColorScheme(.dark)
+  }
+}
+
+private struct DeviceNameSettings: View {
+  @ObservedObject var sender: Sender
+  @ViewState private var draft = ""
+  private var changed: Bool {
+    draft.trimmingCharacters(in: .whitespacesAndNewlines) != sender.deviceName
+  }
+
+  var body: some View {
+    Section {
+      HStack {
+        TextField("Device name", text: $draft, prompt: Text(Sender.defaultName))
+          .onSubmit(save)
+        Button("Save", action: save).disabled(!changed)
+      }
+    } footer: {
+      Text("Optional. Phones show this name for this Mac. Leave it empty to use the Mac’s own name.")
+        .fixedSize(horizontal: false, vertical: true)
+    }.onAppear { draft = sender.deviceName }
+  }
+
+  private func save() {
+    sender.setDeviceName(draft)
+    draft = sender.deviceName
   }
 }
 

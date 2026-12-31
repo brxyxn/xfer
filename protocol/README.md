@@ -15,7 +15,7 @@ Every frame starts with a four-byte unsigned big-endian payload length. A contro
 |---|---|---|
 | Mac → phone | challenge | nonce |
 | Phone → Mac | pair or resume | Integer v = 2, key, proof, device, manual flag, token for pair only |
-| Mac → phone | paired | mac display name. expired, forgotten or paused ends the attempt instead |
+| Mac → phone | paired | mac display name, chosen in the computer’s settings or its system name. expired, forgotten or paused ends the attempt instead |
 | Mac → phone | offer | Basename name and nonnegative signed 64-bit byte count size |
 | Phone → Mac | accept or reject | Rejection includes reason and returns to idle |
 | Mac → phone | Binary | Zero or more chunks of 1 through 262144 bytes |

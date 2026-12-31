@@ -8,6 +8,8 @@ public sealed partial class Settings
 {
     public Dictionary<string, string> Phones { get; set; } = [];
     public string? ReceiveFolder { get; set; }
+    /// <summary>The name phones show for this PC, or null for the Windows name.</summary>
+    public string? DeviceName { get; set; }
     public bool Diagnostics { get; set; }
     public bool TrayHintShown { get; set; }
 

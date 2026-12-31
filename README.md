@@ -128,6 +128,12 @@ Closing the window keeps Xfer running in the notification area so phones can sti
 **Quit Xfer** from its icon to stop. Xfer picks the Wi-Fi or Ethernet adapter with a router and
 ignores WSL, Hyper-V and VPN adapters. Computers send to and receive from phones only, not each other.
 
+## Name your computer
+
+Phones list each computer by its system name. To show something else, open **Settings** in Xfer on
+the Mac or PC, enter a **Device name** and click **Save**. Idle phones reconnect and pick up the new
+name. Others show it the next time they connect. Leave the field empty to go back to the system name.
+
 ## Send from Android to Mac
 
 In Photos, Files, or another Android app, select one or more files and choose **Share → Xfer**.
